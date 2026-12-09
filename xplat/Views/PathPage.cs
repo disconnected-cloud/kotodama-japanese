@@ -283,20 +283,23 @@ public sealed class PathPage : UserControl, IPage
         g.Children.Add(node);
         if (complete && node.Children[^1] is Border bloom) bloom.Loaded += (_, _) => Anim.Pop(bloom, 0.4);
 
-        var info = U.Cols("*", "auto", "auto");
+        var info = U.Cols("*", "auto");
+        // действия — одной строкой: на узком экране она целиком уходит под название, а не по кнопке на строку
+        var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         // название переносится: длинное («Как устроен японский») на телефоне заезжало под кнопку «Начать»
         var sub = U.T(complete ? "Пройдено" : unlocked ? $"{d} из {t} шагов" : "Откроется после предыдущего юнита", "Muted", 12.5).M(0, 3, 0, 0);
         sub.TextWrapping = TextWrapping.Wrap;
         info.Children.Add(U.Stack(
             U.T(u.Title, "H3", 15.5, U.B(unlocked ? "Text" : "Faint")).Also(x => x.TextWrapping = TextWrapping.Wrap),
             ProgressStore.P.TgPublished.Contains(u.Id) ? U.Row(8, sub, U.Pill("в канале", U.B("AccentSoft"), U.B("Accent")).M(0, 3, 0, 0)) : sub).CenterV());
-        if (current && unlocked) info.Children.Add(U.Btn(d == 0 ? "Начать" : "Продолжить", () => Shell.Open(new UnitPage(u)), "Primary").CenterV().M(10, 0, 0, 0).Col(1));
-        else if (unlocked) info.Children.Add(new ProgressBar { Width = 90, MinWidth = 0, Maximum = t, Value = d, Height = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Foreground = U.B(complete ? "Good" : "Accent") }.Col(1));
+        if (current && unlocked) acts.Children.Add(U.Btn(d == 0 ? "Начать" : "Продолжить", () => Shell.Open(new UnitPage(u)), "Primary").CenterV().M(Shell.Compact ? 0 : 10, 0, 0, 0));
+        else if (unlocked) acts.Children.Add(new ProgressBar { Width = 90, MinWidth = 0, Maximum = t, Value = d, Height = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Foreground = U.B(complete ? "Good" : "Accent") });
         // пост для канала — у каждого юнита, даже закрытого: публиковать можно в своём темпе, не проходя курс
         var tg = new Button { Content = Art.MonoIcon("telegram", 15, U.B(ProgressStore.P.TgPublished.Contains(u.Id) ? "Accent" : "Muted")), Classes = { "IconButton" }, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
             .Tip($"Пост для Telegram: юнит {u.Num}");
         tg.Click += (_, e) => { e.Handled = true; Shell.Open(new TgPostPage(u)); };
-        info.Children.Add(tg.Col(2));
+        acts.Children.Add(tg);
+        info.Children.Add(acts.Col(1));
 
         var card = new Border
         {
