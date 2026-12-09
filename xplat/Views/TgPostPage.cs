@@ -329,9 +329,13 @@ public sealed class TgPostPage : UserControl, IPage
         sp.Children.Add(U.T("ПОДПИСЬ КАНАЛА", "Overline").M(0, 14, 0, 6));
         sp.Children.Add(Box(O.Signature, "@my_channel · Японский каждый день", v => O.Signature = v));
 
-        sp.Children.Add(U.T("ВСЕ ЮНИТЫ СРАЗУ", "Overline").M(0, 18, 0, 6));
-        sp.Children.Add(U.T($"Посты всех {Db.Course.Length} юнитов — текст и обложка на каждый юнит, в выбранном формате. Удобно готовить публикации заранее.", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 8));
-        sp.Children.Add(U.Btn("Сохранить в папку", ExportAll, "", "").Also(b => b.HorizontalAlignment = HorizontalAlignment.Left));
+        // Android отдаёт папку как content://, а не путь — экспорт папкой только на компьютере
+        if (!OperatingSystem.IsAndroid())
+        {
+            sp.Children.Add(U.T("ВСЕ ЮНИТЫ СРАЗУ", "Overline").M(0, 18, 0, 6));
+            sp.Children.Add(U.T($"Посты всех {Db.Course.Length} юнитов — текст и обложка на каждый юнит, в выбранном формате. Удобно готовить публикации заранее.", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 8));
+            sp.Children.Add(U.Btn("Сохранить в папку", ExportAll, "", "").Also(b => b.HorizontalAlignment = HorizontalAlignment.Left));
+        }
         return U.Card(sp, new Thickness(20, 18, 20, 18)).Also(c => c.VerticalAlignment = VerticalAlignment.Top);
     }
 
