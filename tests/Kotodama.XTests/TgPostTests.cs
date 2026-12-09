@@ -1,0 +1,154 @@
+using System.Text.RegularExpressions;
+using Matsubakira.Services;
+using Matsubakira.Views;
+
+namespace Kotodama.Tests;
+
+/// <summary>4.3: пост юнита для Telegram-канала — у каждого юнита, в пределах лимита, во всех форматах.</summary>
+public class TgPostTests
+{
+    static TgPostOptions All(string format = "tg", int max = 20) => new() { Format = format, MaxItems = max, Signature = "@kotodama_test" };
+
+    [Theory]
+    [InlineData("tg")]
+    [InlineData("html")]
+    [InlineData("text")]
+    public void EveryUnitHasPostWithinTelegramLimit(string format)
+    {
+        foreach (var u in Db.Course)
+        {
+            var post = TgPost.Build(u, All(format));
+            var msgs = TgPost.Split(post, u.Title);
+            Assert.NotEmpty(msgs);
+            foreach (var m in msgs)
+                Assert.True(TgPost.VisibleLength(m) <= TgPost.Limit, $"юнит {u.Num}: {TgPost.VisibleLength(m)} знаков");
+            var texts = TgPost.Render(u, All(format));
+            Assert.Contains(u.Title, texts[0]);
+            Assert.All(texts, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+            Assert.All(texts, t => Assert.DoesNotContain("\n\n\n", t));
+            Assert.Contains("@kotodama_test", texts[^1]);
+        }
+    }
+
+    [Fact]
+    public void EveryUnitHasTheoryAndSelfCheck()
+    {
+        foreach (var u in Db.Course)
+        {
+            var post = TgPost.Build(u, All());
+            Assert.Contains(post.Sections, s => s.Title == "Теория");
+            Assert.Contains(post.Sections, s => s.Title == "Проверь себя");
+            Assert.All(post.Sections, s => Assert.NotEmpty(s.Lines));
+        }
+    }
+
+    [Fact]
+    public void HtmlIsEscapedAndBalanced()
+    {
+        foreach (var u in Db.Course)
+            foreach (var t in TgPost.Render(u, All("html")))
+            {
+                foreach (var tag in new[] { "b", "i", "tg-spoiler", "code" })
+                    Assert.Equal(Regex.Matches(t, $"<{tag}>").Count, Regex.Matches(t, $"</{tag}>").Count);
+                // кроме разметки, угловых скобок в тексте нет — всё экранировано
+                var bare = Regex.Replace(t, "</?(b|i|tg-spoiler|code)>", "");
+                Assert.DoesNotContain("<", bare);
+            }
+    }
+
+    [Fact]
+    public void TelegramMarkdownPairsAreClosed()
+    {
+        foreach (var u in Db.Course)
+            foreach (var t in TgPost.Render(u, All("tg")))
+            {
+                Assert.Equal(0, Regex.Matches(t, @"\*\*").Count % 2);
+                Assert.Equal(0, Regex.Matches(t, @"\|\|").Count % 2);
+                Assert.Equal(0, Regex.Matches(t, "__").Count % 2);
+            }
+    }
+
+    [Fact]
+    public void SpoilerHidesAnswerInGrammarUnits()
+    {
+        var u = Db.Course.First(x => x.Steps.Any(s => s.T == "grammar"));
+        var tg = string.Join("\n", TgPost.Render(u, All("tg")));
+        Assert.Matches(@"\|\|[^|]+\|\|", tg);
+        Assert.Contains("<tg-spoiler>", string.Join("\n", TgPost.Render(u, All("html"))));
+    }
+
+    [Fact]
+    public void SwitchingOffSectionsRemovesThem()
+    {
+        var u = Db.Course[0];
+        var o = new TgPostOptions { Theory = false, Examples = false, Kana = false, Phrases = false, Quiz = false, Tags = false, Romaji = false };
+        var post = TgPost.Build(u, o);
+        Assert.Empty(post.Sections);
+        Assert.Empty(post.Footer);
+        var text = TgPost.Render(u, o)[0];
+        Assert.Contains(u.Title, text);
+    }
+
+    [Fact]
+    public void RomajiCanBeHidden()
+    {
+        var u = Db.Course[0];
+        var with = string.Join("\n", TgPost.Render(u, All("text")));
+        var without = string.Join("\n", TgPost.Render(u, new TgPostOptions { Format = "text", Romaji = false }));
+        Assert.Contains("watashi", with);
+        Assert.DoesNotContain("watashi", without);
+    }
+
+    [Fact]
+    public void LongContentIsSplitIntoNumberedParts()
+    {
+        var u = Db.Course.OrderByDescending(x => TgPost.VisibleLength(TgPost.Split(TgPost.Build(x, All()), x.Title)[0])).First();
+        var o = All();
+        var post = TgPost.Build(u, o);
+        // искусственно раздуваем: тот же юнит четырежды
+        var big = post with { Sections = post.Sections.Concat(post.Sections).Concat(post.Sections).Concat(post.Sections).ToList() };
+        var msgs = TgPost.Split(big, u.Title);
+        Assert.True(msgs.Count > 1);
+        Assert.All(msgs, m => Assert.True(TgPost.VisibleLength(m) <= TgPost.Limit));
+        Assert.Contains($"часть 1 из {msgs.Count}", TgPost.Render(msgs[0], "text"));
+    }
+
+    [Fact]
+    public void KanjiStepsTakeConsecutiveKanji()
+    {
+        var steps = Db.Course.SelectMany(u => u.Steps.Where(s => s.T == "kanji").Select(s => (u, s))).Where(x => (x.s.Level ?? "N5") == "N5").ToList();
+        if (steps.Count < 2) return;
+        var a = TgPost.KanjiOfStep(steps[0].u, steps[0].s).First();
+        var b = TgPost.KanjiOfStep(steps[1].u, steps[1].s).First();
+        Assert.NotEqual(a.Char, b.Char);
+    }
+
+    [Fact]
+    public void ExportWritesFilePerUnit()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kotodama-tg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.Equal(Db.Course.Length, TgPostExport.WriteAll(dir, All()));
+            Assert.Equal(Db.Course.Length, Directory.GetFiles(dir).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void OptionsSurviveProgressRoundTrip()
+    {
+        var p = new Progress();
+        p.TgPost.Signature = "@chan"; p.TgPost.Format = "html"; p.TgPublished.Add(3);
+        var json = System.Text.Json.JsonSerializer.Serialize(p, ProgressJson.Default.Progress);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, ProgressJson.Default.Progress)!;
+        Assert.Equal("@chan", back.TgPost.Signature);
+        Assert.Equal("html", back.TgPost.Format);
+        Assert.Contains(3, back.TgPublished);
+        var broken = System.Text.Json.JsonSerializer.Deserialize("{\"TgPost\":null,\"TgPublished\":null}", ProgressJson.Default.Progress)!;
+        ProgressStore.Normalize(broken);
+        Assert.NotNull(broken.TgPost);
+        Assert.NotNull(broken.TgPublished);
+    }
+}

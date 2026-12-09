@@ -1,0 +1,284 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using RadioButton = Matsubakira.Compat.RadioButton;
+using Matsubakira.Services;
+
+namespace Matsubakira.Views;
+
+/// <summary>
+/// Пост юнита для Telegram-канала: слева — что включить и как подписать, справа — сообщения так, как они будут
+/// выглядеть в канале, у каждого кнопка «Скопировать». Стрелками — к соседним юнитам, чтобы публиковать подряд.
+/// </summary>
+public sealed class TgPostPage : UserControl, IPage
+{
+    CourseUnit _u;
+    readonly StackPanel _preview = new();
+    DispatcherTimer? _debounce;
+    static TgPostOptions O => ProgressStore.P.TgPost;
+
+    public string Title => "Пост для Telegram";
+    public TgPostPage(CourseUnit u) => _u = u;
+
+    public void OnShown()
+    {
+        var u = _u;
+        var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var prev = Course.Prev(u); var next = Course.Next(u);
+        nav.Children.Add(U.Btn("", () => Go(prev), "", "").Also(b => { b.IsEnabled = prev != null; b.Tip(prev == null ? null : $"Юнит {prev.Num}: {prev.Title}"); }));
+        nav.Children.Add(U.Btn("", () => Go(next), "", "").Also(b => { b.IsEnabled = next != null; b.Tip(next == null ? null : $"Юнит {next.Num}: {next.Title}"); }));
+
+        var root = new StackPanel();
+        root.Children.Add(U.Header("送", "Пост для Telegram", $"Юнит {u.Num} · {u.Level} — {u.Title}", nav));
+
+        var cols = new Grid { ColumnDefinitions = new ColumnDefinitions(Shell.Compact ? "*" : "340,*") };
+        var settings = Settings();
+        var right = new StackPanel();
+        right.Children.Add(PublishedRow());
+        right.Children.Add(_preview);
+        if (Shell.Compact)
+        {
+            cols.RowDefinitions = new RowDefinitions("auto,auto");
+            cols.Children.Add(right);
+            cols.Children.Add(settings.M(0, 16, 0, 0).RowAt(1));
+        }
+        else
+        {
+            cols.Children.Add(settings);
+            cols.Children.Add(right.M(24, 0, 0, 0).Col(1));
+        }
+        root.Children.Add(cols);
+        Refresh();
+        Content = U.Page(root);
+    }
+
+    void Go(CourseUnit? u)
+    {
+        if (u == null) return;
+        _u = u;
+        OnShown();
+    }
+
+    // ─────────── Отметка «опубликовано» ───────────
+
+    Control PublishedRow()
+    {
+        bool on = ProgressStore.P.TgPublished.Contains(_u.Id);
+        int done = ProgressStore.P.TgPublished.Count, total = Db.Course.Length;
+        var sw = U.Switch("Опубликовано в канале", on, v =>
+        {
+            if (v) ProgressStore.P.TgPublished.Add(_u.Id); else ProgressStore.P.TgPublished.Remove(_u.Id);
+            ProgressStore.Notify();
+            if (v && Course.Next(_u) is { } n && !ProgressStore.P.TgPublished.Contains(n.Id))
+                Shell.Toast($"Отмечено! Следующий — юнит {n.Num}: стрелка «→» вверху", "送");
+        }, $"Отмечено {done} из {total} юнитов · отметка видна на «Пути»");
+        return U.Card(sw, new Thickness(18, 8, 18, 8)).M(0, 0, 0, 14);
+    }
+
+    // ─────────── Настройки поста ───────────
+
+    Control Settings()
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(U.T("ФОРМАТ", "Overline").M(0, 0, 0, 8));
+        var fmt = new WrapPanel();
+        var help = U.T(FormatHelp(O.Format), "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 2, 0, 0);
+        foreach (var (key, name) in new[] { ("tg", "Telegram"), ("html", "HTML"), ("text", "Текст") })
+        {
+            var rb = new RadioButton { Classes = { "ChipRadio" }, Content = name, GroupName = "tgfmt", IsChecked = O.Format == key, Margin = new Thickness(0, 0, 6, 6) };
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) { O.Format = key; help.Text = FormatHelp(key); Changed(); } };
+            fmt.Children.Add(rb);
+        }
+        sp.Children.Add(fmt);
+        sp.Children.Add(help);
+
+        sp.Children.Add(U.T("РАЗДЕЛЫ", "Overline").M(0, 18, 0, 2));
+        // в списке только разделы, которые в этом юните есть: пустые переключатели только путают
+        var kinds = _u.Steps.Select(s => s.T).ToHashSet();
+        void Sw(string text, bool on, Action<bool> set, bool show = true) { if (show) sp.Children.Add(U.Switch(text, on, v => { set(v); Changed(); })); }
+        Sw("Теория", O.Theory, v => O.Theory = v, _u.Theory.Length > 0);
+        Sw("Примеры", O.Examples, v => O.Examples = v, _u.Examples.Length > 0);
+        Sw("Знаки каны", O.Kana, v => O.Kana = v, kinds.Contains("kana"));
+        Sw("Грамматика", O.Grammar, v => O.Grammar = v, kinds.Contains("grammar"));
+        Sw("Слова темы", O.Words, v => O.Words = v, kinds.Contains("words"));
+        Sw("Кандзи", O.Kanji, v => O.Kanji = v, kinds.Contains("kanji"));
+        Sw("Фразы для говорения", O.Phrases, v => O.Phrases = v, kinds.Contains("speech"));
+        Sw("Диалог", O.Dialog, v => O.Dialog = v, kinds.Contains("dialog"));
+        Sw("«Проверь себя» со спойлером", O.Quiz, v => O.Quiz = v);
+        Sw("Латиница под японским", O.Romaji, v => O.Romaji = v);
+        Sw("Хэштеги", O.Tags, v => O.Tags = v);
+
+        sp.Children.Add(U.T("СЛОВ, ФРАЗ И РЕПЛИК В РАЗДЕЛЕ", "Overline").M(0, 18, 0, 8));
+        var cnt = new WrapPanel();
+        foreach (var n in new[] { 5, 8, 12, 20 })
+        {
+            var rb = new RadioButton { Classes = { "ChipRadio" }, Content = n.ToString(), GroupName = "tgmax", IsChecked = O.MaxItems == n, Margin = new Thickness(0, 0, 6, 6) };
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) { O.MaxItems = n; Changed(); } };
+            cnt.Children.Add(rb);
+        }
+        sp.Children.Add(cnt);
+
+        sp.Children.Add(U.T("ХЭШТЕГИ", "Overline").M(0, 14, 0, 6));
+        sp.Children.Add(Box(O.ExtraTags, "#японский #kotodama", v => O.ExtraTags = v));
+        sp.Children.Add(U.T("Уровень и номер юнита (#N5 #юнит1) добавляются сами", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 4, 0, 0));
+        sp.Children.Add(U.T("ПОДПИСЬ КАНАЛА", "Overline").M(0, 14, 0, 6));
+        sp.Children.Add(Box(O.Signature, "@my_channel · Японский каждый день", v => O.Signature = v));
+
+        sp.Children.Add(U.T("ВСЕ ЮНИТЫ СРАЗУ", "Overline").M(0, 18, 0, 6));
+        sp.Children.Add(U.T($"Посты всех {Db.Course.Length} юнитов — по файлу на юнит, в выбранном формате. Удобно готовить публикации заранее.", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 8));
+        sp.Children.Add(U.Btn("Сохранить в папку", ExportAll, "", "").Also(b => b.HorizontalAlignment = HorizontalAlignment.Left));
+        return U.Card(sp, new Thickness(20, 18, 20, 18)).Also(c => c.VerticalAlignment = VerticalAlignment.Top);
+    }
+
+    TextBox Box(string text, string watermark, Action<string> set)
+    {
+        var tb = new TextBox { Text = text, Watermark = watermark };
+        tb.TextChanged += (_, _) => { set(tb.Text ?? ""); Changed(); };
+        return tb;
+    }
+
+    static string FormatHelp(string f) => f switch
+    {
+        "html" => "Для ботов (parse_mode=HTML) и сервисов отложенного постинга: <b>, <i>, <tg-spoiler>.",
+        "text" => "Без разметки — для любого места, где оформление не нужно. Ответы — в [скобках].",
+        _ => "Вставь в поле сообщения Telegram и отправь: **жирный**, __курсив__ и ||спойлер|| Telegram оформит сам — на компьютере и на телефоне.",
+    };
+
+    /// <summary>Изменили настройку: сохраняем и перестраиваем предпросмотр (набор в поле — с паузой, чтобы не на каждую букву).</summary>
+    void Changed()
+    {
+        ProgressStore.Notify();
+        _debounce?.Stop();
+        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _debounce.Tick += (_, _) => { _debounce?.Stop(); Refresh(); };
+        _debounce.Start();
+    }
+
+    // ─────────── Предпросмотр ───────────
+
+    void Refresh()
+    {
+        _preview.Children.Clear();
+        List<List<TgPost.Line>> msgs;
+        try { msgs = TgPost.Split(TgPost.Build(_u, O), _u.Title); }
+        catch (Exception e)
+        {
+            CrashReport.Warn("Пост для Telegram", e);
+            _preview.Children.Add(U.T("Не удалось собрать пост: " + e.Message, "Muted"));
+            return;
+        }
+        var texts = msgs.Select(m => TgPost.Render(m, O.Format)).ToList();
+
+        var bar = U.Cols("*", "auto");
+        bar.Children.Add(U.T(msgs.Count == 1 ? "Одно сообщение — помещается целиком" : $"{msgs.Count} сообщения подряд: у Telegram предел {TgPost.Limit} знаков", "Muted", 12.5)
+            .Also(t => t.TextWrapping = TextWrapping.Wrap).CenterV());
+        if (msgs.Count > 1)
+            bar.Children.Add(U.Btn("Всё одним текстом", () => Copy(string.Join("\n\n", texts), "Все части скопированы"), "", "").Col(1));
+        _preview.Children.Add(bar.M(0, 0, 0, 10));
+
+        for (int i = 0; i < msgs.Count; i++)
+        {
+            int k = i;
+            int len = TgPost.VisibleLength(msgs[i]);
+            var head = U.Cols("*", "auto");
+            head.Children.Add(U.T(msgs.Count > 1 ? $"СООБЩЕНИЕ {i + 1} ИЗ {msgs.Count} · {len:N0} / {TgPost.Limit:N0}" : $"{len:N0} / {TgPost.Limit:N0} ЗНАКОВ", "Overline").CenterV());
+            head.Children.Add(U.Btn("Скопировать", () => Copy(texts[k], msgs.Count > 1 ? $"Сообщение {k + 1} скопировано — вставь в канал" : "Пост скопирован — вставь в канал"), "Primary", "").Col(1));
+            _preview.Children.Add(head.M(0, i == 0 ? 0 : 18, 0, 8));
+            _preview.Children.Add(Bubble(msgs[i]));
+        }
+    }
+
+    /// <summary>Сообщение в стиле канала: «пузырь» с жирным, курсивом и закрытым спойлером (нажми — откроется).</summary>
+    static Control Bubble(List<TgPost.Line> lines)
+    {
+        var tb = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14.5, LineHeight = 22, Foreground = U.B("Text") };
+        var spoilers = new List<Run>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0) tb.Inlines!.Add(new LineBreak());
+            foreach (var s in lines[i].Spans)
+            {
+                var r = new Run(s.Text);
+                switch (s.Style)
+                {
+                    case TgPost.St.Bold: r.FontWeight = FontWeight.SemiBold; break;
+                    case TgPost.St.Italic: r.FontStyle = FontStyle.Italic; r.Foreground = U.B("Muted"); break;
+                    case TgPost.St.Code: r.FontFamily = new FontFamily("Consolas, monospace"); break;
+                    case TgPost.St.Spoiler: r.Background = U.B("Surface3"); r.Foreground = Brushes.Transparent; spoilers.Add(r); break;
+                }
+                tb.Inlines!.Add(r);
+            }
+        }
+        if (spoilers.Count > 0)
+            tb.PointerReleased += (_, _) => { foreach (var r in spoilers) { r.Foreground = U.B("Accent"); r.Background = null; } };
+
+        return new Border
+        {
+            Background = U.B("Surface2"), BorderBrush = U.B("Stroke"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(18, 18, 18, 6), Padding = new Thickness(18, 14, 18, 12), Child = tb, MaxWidth = 620,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+    }
+
+    async void Copy(string text, string done)
+    {
+        try
+        {
+            var clip = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clip == null) { Shell.Toast("Буфер обмена недоступен", "!"); return; }
+            await clip.SetTextAsync(text);
+            Shell.Toast(done, "送");
+        }
+        catch (Exception e)
+        {
+            CrashReport.Warn("Копирование поста", e);
+            Shell.Toast("Не удалось скопировать: " + e.Message, "!");
+        }
+    }
+
+    async void ExportAll()
+    {
+        var sp = TopLevel.GetTopLevel(Shell.Main)?.StorageProvider;
+        if (sp == null) return;
+        var dirs = await sp.OpenFolderPickerAsync(new() { Title = "Папка для постов" });
+        if (dirs.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(dirs[0]) is not { } path) return;
+        try
+        {
+            int n = TgPostExport.WriteAll(path, O);
+            Shell.Toast($"Сохранено постов: {n} — в папке «{System.IO.Path.GetFileName(path)}»", "送");
+        }
+        catch (Exception e)
+        {
+            CrashReport.Warn("Экспорт постов", e);
+            Shell.Toast("Не удалось сохранить: " + e.Message, "!");
+        }
+    }
+}
+
+/// <summary>Посты всех юнитов в папку: «01 Как устроен японский.txt», части разделены строкой «———».</summary>
+public static class TgPostExport
+{
+    public static int WriteAll(string dir, TgPostOptions o)
+    {
+        var ext = o.Format == "html" ? "html.txt" : "txt";
+        int n = 0;
+        foreach (var u in Db.Course)
+        {
+            var parts = TgPost.Render(u, o);
+            var name = $"{u.Num:00} {Safe(u.Title)}.{ext}";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name), string.Join("\n\n———\n\n", parts), new System.Text.UTF8Encoding(false));
+            n++;
+        }
+        return n;
+    }
+
+    public static string Safe(string s)
+    {
+        var bad = System.IO.Path.GetInvalidFileNameChars().Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' }).ToHashSet();
+        var t = System.Text.RegularExpressions.Regex.Replace(new string(s.Select(c => bad.Contains(c) ? ' ' : c).ToArray()), @"\s+", " ").Trim();
+        return t.Length > 60 ? t[..60].Trim() : t;
+    }
+}

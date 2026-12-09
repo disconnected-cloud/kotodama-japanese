@@ -283,12 +283,20 @@ public sealed class PathPage : UserControl, IPage
         g.Children.Add(node);
         if (complete && node.Children[^1] is Border bloom) bloom.Loaded += (_, _) => Anim.Pop(bloom, 0.4);
 
-        var info = U.Cols("*", "auto");
+        var info = U.Cols("*", "auto", "auto");
+        // название переносится: длинное («Как устроен японский») на телефоне заезжало под кнопку «Начать»
+        var sub = U.T(complete ? "Пройдено" : unlocked ? $"{d} из {t} шагов" : "Откроется после предыдущего юнита", "Muted", 12.5).M(0, 3, 0, 0);
+        sub.TextWrapping = TextWrapping.Wrap;
         info.Children.Add(U.Stack(
-            U.T(u.Title, "H3", 15.5, U.B(unlocked ? "Text" : "Faint")),
-            U.T(complete ? "Пройдено" : unlocked ? $"{d} из {t} шагов" : "Откроется после предыдущего юнита", "Muted", 12.5).M(0, 3, 0, 0)).CenterV());
-        if (current && unlocked) info.Children.Add(U.Btn(d == 0 ? "Начать" : "Продолжить", () => Shell.Open(new UnitPage(u)), "Primary").CenterV().Col(1));
-        else if (unlocked) info.Children.Add(new ProgressBar { Width = 90, Maximum = t, Value = d, Height = 4, VerticalAlignment = VerticalAlignment.Center, Foreground = U.B(complete ? "Good" : "Accent") }.Col(1));
+            U.T(u.Title, "H3", 15.5, U.B(unlocked ? "Text" : "Faint")).Also(x => x.TextWrapping = TextWrapping.Wrap),
+            ProgressStore.P.TgPublished.Contains(u.Id) ? U.Row(8, sub, U.Pill("в канале", U.B("AccentSoft"), U.B("Accent")).M(0, 3, 0, 0)) : sub).CenterV());
+        if (current && unlocked) info.Children.Add(U.Btn(d == 0 ? "Начать" : "Продолжить", () => Shell.Open(new UnitPage(u)), "Primary").CenterV().M(10, 0, 0, 0).Col(1));
+        else if (unlocked) info.Children.Add(new ProgressBar { Width = 90, MinWidth = 0, Maximum = t, Value = d, Height = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Foreground = U.B(complete ? "Good" : "Accent") }.Col(1));
+        // пост для канала — у каждого юнита, даже закрытого: публиковать можно в своём темпе, не проходя курс
+        var tg = new Button { Content = Art.MonoIcon("telegram", 15, U.B(ProgressStore.P.TgPublished.Contains(u.Id) ? "Accent" : "Muted")), Classes = { "IconButton" }, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
+            .Tip($"Пост для Telegram: юнит {u.Num}");
+        tg.Click += (_, e) => { e.Handled = true; Shell.Open(new TgPostPage(u)); };
+        info.Children.Add(tg.Col(2));
 
         var card = new Border
         {
@@ -320,7 +328,17 @@ public sealed class UnitPage : UserControl, IPage, IResumable
         var u = _u;
         var root = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Center };
         root.Children.Add(U.T($"ЮНИТ {u.Num} · {u.Level}", "Overline"));
-        root.Children.Add(U.T(u.Title, "H1").M(0, 4, 0, 18));
+        // заголовок и «Пост для Telegram» рядом: материал юнита — готовым постом для канала
+        var title = U.Cols("*", "auto");
+        title.Children.Add(U.T(u.Title, "H1").Also(t => t.TextWrapping = TextWrapping.Wrap).CenterV());
+        bool posted = ProgressStore.P.TgPublished.Contains(u.Id);
+        var tgb = new Button
+        {
+            Content = U.Row(8, Art.MonoIcon("telegram", 16, U.B(posted ? "Accent" : "Text")).CenterV(), U.T(posted ? "Пост · опубликован" : Shell.Compact ? "Пост" : "Пост для Telegram", "Body", 13.5, weight: FontWeights.SemiBold).CenterV()),
+        }.Tip("Теория, примеры, слова и вопрос со спойлером — готовым постом для канала");
+        tgb.Click += (_, _) => Shell.Open(new TgPostPage(u));
+        title.Children.Add(tgb.CenterV().M(12, 0, 0, 0).Col(1));
+        root.Children.Add(title.M(0, 4, 0, 18));
 
         // ─────────── Теория ───────────
         var th = new StackPanel();

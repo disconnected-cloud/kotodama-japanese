@@ -99,6 +99,8 @@ public sealed class Progress
     public bool HideMascot { get; set; }                           // не показывать маскота на главной               // готовить озвучку сессии заранее (VOICEVOX в фоне)
     public int Schema { get; set; }                                // номер схемы прогресса: применённые миграции (ProgressStore.Migrations)
     public int StudySessions { get; set; }                         // всего пройдено сессий
+    public TgPostOptions TgPost { get; set; } = new();             // пост юнита для Telegram-канала: разделы, формат, подпись
+    public HashSet<int> TgPublished { get; set; } = new();         // юниты, отмеченные «опубликовано в канале» (Id юнита)
 }
 
 [JsonSerializable(typeof(Progress))]
@@ -202,7 +204,8 @@ public static class ProgressStore
         p.Cards ??= new(); p.KanaScore ??= new(); p.SpeechBest ??= new(); p.GrammarDone ??= new(); p.History ??= new();
         p.GameBest ??= new(); p.Mistakes ??= new(); p.Achievements ??= new(); p.Flags ??= new(); p.DictHistory ??= new();
         p.CustomWords ??= new(); p.Journal ??= new(); p.Notes ??= new(); p.DayCounts ??= new(); p.DayLog ??= new();
-        p.Badges ??= new(); p.StudyDone ??= new(); p.StudySkipped ??= new();
+        p.Badges ??= new(); p.StudyDone ??= new(); p.StudySkipped ??= new(); p.TgPost ??= new(); p.TgPublished ??= new();
+        p.TgPost.Format ??= "tg"; p.TgPost.ExtraTags ??= ""; p.TgPost.Signature ??= ""; p.TgPost.MaxItems = Math.Clamp(p.TgPost.MaxItems, 3, 20);
         foreach (var k in p.Cards.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) p.Cards.Remove(k);
         foreach (var c in p.Cards.Values)
         {
