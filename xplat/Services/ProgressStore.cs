@@ -96,6 +96,9 @@ public sealed class Progress
     public bool NoNetwork { get; set; }
     public string SyncFolder { get; set; } = "";                  // папка синхронизации между компьютерами ("" — выключена)                            // «Без сети»: никаких обращений в интернет
     public bool SystemTheme { get; set; }                          // тема как в Windows (светлая/тёмная по системной настройке)
+    public int ReaderSize { get; set; } = 24;                      // читалка: размер японского текста
+    public bool ReaderSerif { get; set; }                          // читалка: книжный шрифт (минтё) вместо рубленого
+    public int ReaderGap { get; set; } = 4;                        // читалка: расстояние между строками (4 — плотно, 12, 22 — свободно)
     public bool Mica { get; set; }                                 // Windows 11: боковое меню на материале Mica (сквозь него — цвет обоев)
     public bool HideMascot { get; set; }                           // не показывать маскота на главной               // готовить озвучку сессии заранее (VOICEVOX в фоне)
     public int Schema { get; set; }                                // номер схемы прогресса: применённые миграции (ProgressStore.Migrations)
@@ -207,6 +210,7 @@ public static class ProgressStore
         p.CustomWords ??= new(); p.Journal ??= new(); p.Notes ??= new(); p.DayCounts ??= new(); p.DayLog ??= new();
         p.Badges ??= new(); p.StudyDone ??= new(); p.StudySkipped ??= new(); p.TgPost ??= new(); p.TgPublished ??= new();
         p.TgPost.Format ??= "tg"; p.TgPost.ExtraTags ??= ""; p.TgPost.Signature ??= ""; p.TgPost.MaxItems = Math.Clamp(p.TgPost.MaxItems, 3, 20);
+        p.ReaderSize = Math.Clamp(p.ReaderSize, 16, 40); p.ReaderGap = Math.Clamp(p.ReaderGap, 0, 30);
         foreach (var k in p.Cards.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) p.Cards.Remove(k);
         foreach (var c in p.Cards.Values)
         {

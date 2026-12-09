@@ -401,6 +401,7 @@ public partial class MainView
             case "tgpost": Push(new TgPostPage(Db.Course[12])); break;
             case "tgpost1": Push(new TgPostPage(Db.Course[0])); break;
             case "pathroot": NavigateRoot("path"); break;
+            case "textserif": ProgressStore.P.ReaderSerif = true; ProgressStore.P.ReaderSize = 28; ProgressStore.P.ReaderGap = 12; Push(new TextPage(ReaderPage.Texts.First(t => t.Book != null))); break;
             case "tgsetup": { var tp = new TgPostPage(Db.Course[0]); typeof(TgPostPage).GetField("_botSetup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(tp, true); Push(tp); break; }
             case "onboardvoice": { var op = new OnboardingPage(); typeof(OnboardingPage).GetField("_step", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(op, 4); Push(op); break; }
             case "reader": Push(new ReaderPage()); break;

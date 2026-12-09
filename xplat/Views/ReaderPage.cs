@@ -396,6 +396,7 @@ public sealed class TextPage : UserControl, IPage, IResumable
         bar.Children.Add(Toggle("На слух", _listen, v => { _listen = v; _revealed.Clear(); Build(); }));
         bar.Children.Add(U.Btn(_listen ? "Слушать главу" : "Слушать всё", PlayAll, _listen ? "Primary" : "", "").M(0, 0, 8, 8));
         root.Children.Add(bar);
+        root.Children.Add(LookBar());
 
         if (_listen)
             root.Children.Add(Art.Say("Режим аудирования: текст спрятан. Слушай главу целиком, потом отвечай на вопросы. Нажми на строку, чтобы подсмотреть.", Mood.Think, 90).M(0, 0, 0, 12));
@@ -418,6 +419,35 @@ public sealed class TextPage : UserControl, IPage, IResumable
             _knownKanji = (ProgressStore.Version, Db.Kanji.Where(k => ProgressStore.Card(k.Id)?.Reps > 0).Select(k => k.Char[0]).ToHashSet());
         var ks = surface.Where(Reading.IsKanji).ToList();
         return ks.Count > 0 && ks.All(_knownKanji.set.Contains);
+    }
+
+    /// <summary>Вид текста (7.3.2): размер, книжный шрифт, межстрочный интервал — запоминаются для всех книг.</summary>
+    Control LookBar()
+    {
+        var p = ProgressStore.P;
+        void Set(Action a) { a(); ProgressStore.Notify(); Build(); }
+        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+        row.Children.Add(U.T("Вид", "Overline").CenterV().M(0, 0, 10, 8));
+        var smaller = U.Btn("A−", () => Set(() => p.ReaderSize = Math.Max(16, p.ReaderSize - 2)), "Outline").Tip("Мельче").M(0, 0, 4, 8);
+        var bigger = U.Btn("A+", () => Set(() => p.ReaderSize = Math.Min(40, p.ReaderSize + 2)), "Outline").Tip("Крупнее").M(0, 0, 12, 8);
+        smaller.IsEnabled = p.ReaderSize > 16; bigger.IsEnabled = p.ReaderSize < 40;
+        foreach (var b in new[] { smaller, bigger }) { b.Padding = new Thickness(12, 0); b.Height = 34; b.BorderThickness = new Thickness(1); }
+        row.Children.Add(smaller); row.Children.Add(bigger);
+        foreach (var (serif, name) in new[] { (false, "Готика"), (true, "Минтё") })
+        {
+            var rb = new RadioButton { Classes = { "ChipRadio" }, Content = name, GroupName = "rfont", IsChecked = p.ReaderSerif == serif, Margin = new Thickness(0, 0, 6, 8) }
+                .Tip(serif ? "Книжный шрифт с засечками — как в японских романах" : "Рубленый шрифт — как в учебниках и на экранах");
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && p.ReaderSerif != serif) Set(() => p.ReaderSerif = serif); };
+            row.Children.Add(rb);
+        }
+        row.Children.Add(new Border { Width = 6 });
+        foreach (var (gap, name) in new[] { (4, "Обычно"), (12, "Шире"), (22, "Свободно") })
+        {
+            var rb = new RadioButton { Classes = { "ChipRadio" }, Content = name, GroupName = "rgap", IsChecked = p.ReaderGap == gap, Margin = new Thickness(0, 0, 6, 8) };
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && p.ReaderGap != gap) Set(() => p.ReaderGap = gap); };
+            row.Children.Add(rb);
+        }
+        return row;
     }
 
     static ToggleButton Toggle(string text, bool on, Action<bool> set)
@@ -445,17 +475,19 @@ public sealed class TextPage : UserControl, IPage, IResumable
         }
         var wrap = new WrapPanel();
         // ресурсы — один раз на предложение, а не на каждый токен (их в главе сотни)
-        var jp = U.R<FontFamily>("JpFont");
+        var p = ProgressStore.P;
+        var jp = U.R<FontFamily>(p.ReaderSerif ? "JpSerif" : "JpFont");
+        double size = p.ReaderSize, furiSize = Math.Max(11, Math.Round(size * 0.5)), furiH = Math.Round(furiSize * 1.35);
         IBrush accent = U.B("Accent"), text = U.B("Text");
         bool unknownOnly = ProgressStore.P.FuriUnknownOnly;
         foreach (var t in s.Tokens)
         {
             var tok = t;
-            var stack = new StackPanel { Margin = new Thickness(0, 0, 1, 4), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            var stack = new StackPanel { Margin = new Thickness(0, 0, 1, p.ReaderGap), Cursor = Cursors.Hand, Background = Brushes.Transparent };
             bool furi = _furi && t.Reading.Length > 0 && !(unknownOnly && AllKanjiKnown(t.Surface));
             // без фуриганы — не пустая надпись, а отступ той же высоты (меньше элементов: в главе сотни токенов)
-            if (furi) stack.Children.Add(new TextBlock { Text = t.Reading, FontSize = 12, Height = FuriH, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = jp });
-            var surf = new TextBlock { Text = t.Surface, FontSize = 24, FontFamily = jp, Foreground = text, HorizontalAlignment = HorizontalAlignment.Center, Margin = furi ? default : new Thickness(0, FuriH, 0, 0) };
+            if (furi) stack.Children.Add(new TextBlock { Text = t.Reading, FontSize = furiSize, Height = furiH, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = jp });
+            var surf = new TextBlock { Text = t.Surface, FontSize = size, FontFamily = jp, Foreground = text, HorizontalAlignment = HorizontalAlignment.Center, Margin = furi ? default : new Thickness(0, furiH, 0, 0) };
             stack.Children.Add(surf);
             if (t.Pos != "補助記号" && t.Pos != "記号")
             {
@@ -488,7 +520,6 @@ public sealed class TextPage : UserControl, IPage, IResumable
         Shell.Toast("Предложение добавлено в карточки", "+");
     }
 
-    const double FuriH = 16;
 
     static string Romaji(RSentence s) => Kana.ToRomaji(string.Join(" ", s.Tokens.Where(t => t.Pos != "補助記号").Select(t =>
         t.Pos == "助詞" && t.Surface is "は" or "へ" or "を" ? (t.Surface == "は" ? "わ" : t.Surface == "へ" ? "え" : "お")
