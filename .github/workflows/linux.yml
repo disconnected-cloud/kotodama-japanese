@@ -103,6 +103,8 @@ jobs:
         run: |
           gh release upload "$TAG" Kotodama-linux-x64.tar.gz Kotodama-x86_64.AppImage --clobber
           gh release download "$TAG" -p SHA256SUMS --clobber || touch SHA256SUMS
+          # файл собран в Windows (CRLF): без этого старая строка архива не находилась и оставалась рядом с новой
+          sed -i 's/\r$//' SHA256SUMS
           grep -v " Kotodama-linux-x64.tar.gz$\| Kotodama-x86_64.AppImage$" SHA256SUMS > SHA256SUMS.new || true
           sha256sum Kotodama-linux-x64.tar.gz Kotodama-x86_64.AppImage >> SHA256SUMS.new
           mv SHA256SUMS.new SHA256SUMS
