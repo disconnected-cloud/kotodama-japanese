@@ -86,6 +86,8 @@ public sealed class Palette : Grid
         yield return new Item("≡", "Свернуть / развернуть меню", "Вид · Ctrl+B", () => Shell.Main.ToggleRail());
         yield return new Item("集", "Фокус-таймер 25 минут", "Помидор: занятия, потом перерыв · Ctrl+T", () => MainView.StartFocus(25));
         yield return new Item("耳", "Аудиоплеер", "Слушать слова и фразы без экрана", () => Shell.Open(new PlayerPage()));
+        yield return new Item("送", "Пост для Telegram", "Канал: следующий неопубликованный юнит", () => Shell.Open(new TgPostPage(TgAuto.NextUnit ?? Course.Current)));
+        yield return new Item("欄", "Рубрики для канала", "Telegram: слово дня, кандзи дня, викторина", () => Shell.Open(new TgRubricsPage()));
         yield return new Item("似", "Похожие кандзи", "Тренажёр · 未 или 末", () => Shell.Open(SimilarKanji.Quiz()));
         yield return new Item("時", "Числа, время, цены", "Тренажёр", () => Shell.Open(new NumbersPage()));
         yield return new Item("旅", "Приключения", "Истории: отвечай по-японски", () => Shell.Go("quests"));

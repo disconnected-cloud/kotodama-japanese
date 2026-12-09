@@ -50,6 +50,7 @@ public sealed class MorePage : UserControl, IPage
             foreach (var e in items) grid.Children.Add(Tile(e));
             sp.Children.Add(grid);
         }
+        sp.Children.Add(Row("telegram", "Telegram-канал", "Посты юнитов, обложки и рубрики", () => Shell.Open(new TgPostPage(TgAuto.NextUnit ?? Course.Current))).M(0, 4, 0, 8));
         sp.Children.Add(Row("settings", "Настройки", "Цель, звук, голос, микрофон, тема", () => Shell.Go("settings")).M(0, 4, 0, 0));
         Content = U.Page(sp);
         Anim.Stagger(sp, 25, 0);
