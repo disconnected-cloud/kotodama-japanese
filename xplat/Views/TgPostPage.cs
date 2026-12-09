@@ -40,6 +40,7 @@ public sealed class TgPostPage : UserControl, IPage
         var right = new StackPanel();
         right.Children.Add(BotCard());
         right.Children.Add(PublishedRow());
+        right.Children.Add(CoverCard());
         right.Children.Add(_preview);
         if (Shell.Compact)
         {
@@ -151,7 +152,9 @@ public sealed class TgPostPage : UserControl, IPage
         Shell.Toast("Публикую…", "送");
         try
         {
-            var r = await TgBot.SendAsync(c, parts);
+            byte[]? cover = null;
+            if (O.Cover) try { cover = TgCover.Png(_u); } catch (Exception e) { CrashReport.Warn("Обложка поста", e); }
+            var r = await TgBot.SendAsync(c, parts, default, cover);
             if (!r.Ok) { Shell.Toast("Не опубликовано: " + r.Message, "!"); return; }
             ProgressStore.P.TgPublished.Add(_u.Id);
             ProgressStore.Notify();
@@ -160,6 +163,47 @@ public sealed class TgPostPage : UserControl, IPage
         }
         catch (InvalidOperationException e) { Shell.Toast("Нельзя: " + e.Message, "!"); }
         catch (Exception e) { CrashReport.Warn("Публикация в Telegram", e); Shell.Toast("Не опубликовано: " + e.Message, "!"); }
+    }
+
+    // ─────────── Обложка ───────────
+
+    Control CoverCard()
+    {
+        var sp = new StackPanel();
+        var head = U.Cols("*", "auto");
+        head.Children.Add(U.Stack(U.T("Обложка", "H3", 14.5), U.T("Картинка 1280×720 для поста — цвет уровня, название и темы юнита", "Muted", 12.5).Also(t => t.TextWrapping = TextWrapping.Wrap)).CenterV());
+        head.Children.Add(U.Btn("Сохранить PNG", SaveCover, "", "").CenterV().M(10, 0, 0, 0).Col(1));
+        sp.Children.Add(head);
+        try
+        {
+            using var ms = new System.IO.MemoryStream(TgCover.Png(_u));
+            var img = new Image { Source = new Avalonia.Media.Imaging.Bitmap(ms), Stretch = Stretch.Uniform, MaxWidth = 620, HorizontalAlignment = HorizontalAlignment.Left };
+            sp.Children.Add(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = img, Margin = new Thickness(0, 12, 0, 4), HorizontalAlignment = HorizontalAlignment.Left });
+        }
+        catch (Exception e) { CrashReport.Warn("Обложка поста", e); }
+        if (TgBot.Configured)
+            sp.Children.Add(U.Switch("Публиковать с обложкой", O.Cover, v => { O.Cover = v; ProgressStore.Notify(); }, "Бот отправит картинку перед текстом поста"));
+        return U.Card(sp, new Thickness(18, 14, 18, 12)).M(0, 0, 0, 14);
+    }
+
+    async void SaveCover()
+    {
+        var sp = TopLevel.GetTopLevel(Shell.Main)?.StorageProvider;
+        if (sp == null) return;
+        var file = await sp.SaveFilePickerAsync(new()
+        {
+            SuggestedFileName = $"{_u.Num:00} {TgPostExport.Safe(_u.Title)}.png", DefaultExtension = "png",
+            FileTypeChoices = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Картинка PNG") { Patterns = new[] { "*.png" } } },
+        });
+        if (file == null) return;
+        try
+        {
+            var png = TgCover.Png(_u);
+            await using var dst = await file.OpenWriteAsync();
+            await dst.WriteAsync(png);
+            Shell.Toast("Обложка сохранена", "送");
+        }
+        catch (Exception e) { CrashReport.Warn("Сохранение обложки", e); Shell.Toast("Не удалось сохранить: " + e.Message, "!"); }
     }
 
     // ─────────── Отметка «опубликовано» ───────────
@@ -228,7 +272,7 @@ public sealed class TgPostPage : UserControl, IPage
         sp.Children.Add(Box(O.Signature, "@my_channel · Японский каждый день", v => O.Signature = v));
 
         sp.Children.Add(U.T("ВСЕ ЮНИТЫ СРАЗУ", "Overline").M(0, 18, 0, 6));
-        sp.Children.Add(U.T($"Посты всех {Db.Course.Length} юнитов — по файлу на юнит, в выбранном формате. Удобно готовить публикации заранее.", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 8));
+        sp.Children.Add(U.T($"Посты всех {Db.Course.Length} юнитов — текст и обложка на каждый юнит, в выбранном формате. Удобно готовить публикации заранее.", "Muted", 12).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 8));
         sp.Children.Add(U.Btn("Сохранить в папку", ExportAll, "", "").Also(b => b.HorizontalAlignment = HorizontalAlignment.Left));
         return U.Card(sp, new Thickness(20, 18, 20, 18)).Also(c => c.VerticalAlignment = VerticalAlignment.Top);
     }
@@ -348,6 +392,8 @@ public sealed class TgPostPage : UserControl, IPage
         try
         {
             int n = TgPostExport.WriteAll(path, O);
+            foreach (var cu in Db.Course) // обложки — рядом с текстами, с тем же именем
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(path, $"{cu.Num:00} {TgPostExport.Safe(cu.Title)}.png"), TgCover.Png(cu));
             Shell.Toast($"Сохранено постов: {n} — в папке «{System.IO.Path.GetFileName(path)}»", "送");
         }
         catch (Exception e)

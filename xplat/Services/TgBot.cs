@@ -111,8 +111,14 @@ public static class TgBot
     }
 
     /// <summary>Отправка сообщений по порядку (части длинного поста — с паузой, чтобы не упереться в ограничение частоты).</summary>
-    public static async Task<Result> SendAsync(Config c, IReadOnlyList<string> htmlParts, CancellationToken ct = default)
+    public static async Task<Result> SendAsync(Config c, IReadOnlyList<string> htmlParts, CancellationToken ct = default, byte[]? coverPng = null)
     {
+        if (coverPng != null)
+        {
+            var r = await PhotoAsync(c, coverPng, ct);
+            if (!r.ok) return new(false, "Обложка: " + r.error);
+            await Task.Delay(800, ct);
+        }
         for (int i = 0; i < htmlParts.Count; i++)
         {
             if (i > 0) await Task.Delay(1200, ct);
@@ -128,6 +134,33 @@ public static class TgBot
             if (!r.ok) return new(false, htmlParts.Count > 1 ? $"Часть {i + 1} из {htmlParts.Count}: {r.error}" : r.error);
         }
         return new(true, htmlParts.Count > 1 ? $"Опубликовано: {htmlParts.Count} сообщения" : "Опубликовано");
+    }
+
+    /// <summary>Обложка — отдельным сообщением-картинкой (sendPhoto, multipart) перед текстом поста.</summary>
+    static async Task<(bool ok, string error)> PhotoAsync(Config c, byte[] png, CancellationToken ct)
+    {
+        ProgressStore.EnsureNetworkAllowed();
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(c.Chat), "chat_id");
+        form.Add(new StringContent(c.Silent ? "true" : "false"), "disable_notification");
+        var img = new ByteArrayContent(png);
+        img.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(img, "photo", "cover.png");
+        try
+        {
+            using var resp = await Http.PostAsync($"{ApiBase}/bot{c.Token.Trim()}/sendPhoto", form, ct);
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+            try
+            {
+                using var doc = JsonDocument.Parse(bytes);
+                var r = doc.RootElement;
+                if (r.TryGetProperty("ok", out var ok) && ok.GetBoolean()) return (true, "");
+                return (false, Explain((int)resp.StatusCode, r.TryGetProperty("description", out var d) ? d.GetString() ?? "" : ""));
+            }
+            catch (JsonException) { return (false, $"Telegram ответил кодом {(int)resp.StatusCode}"); }
+        }
+        catch (HttpRequestException e) { return (false, "нет связи с Telegram (" + e.Message + ")"); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return (false, "Telegram не ответил за 20 секунд"); }
     }
 
     static async Task<(bool ok, JsonElement result, string error)> CallAsync(string token, string method, Action<Utf8JsonWriter>? body, CancellationToken ct)

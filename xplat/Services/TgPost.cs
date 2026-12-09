@@ -16,6 +16,7 @@ public sealed class TgPostOptions
     public bool Quiz { get; set; } = true;
     public bool Romaji { get; set; } = true;
     public bool Tags { get; set; } = true;
+    public bool Cover { get; set; } = true;               // бот публикует обложку юнита перед текстом
     public int MaxItems { get; set; } = 8;                 // слов, фраз, реплик, кандзи в разделе
     public string Format { get; set; } = "tg";             // tg — разметка Telegram, html — для ботов, text — без разметки
     public string ExtraTags { get; set; } = "#японский #kotodama";

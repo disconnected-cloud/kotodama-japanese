@@ -62,6 +62,7 @@ public class TgBotTests
     {
         readonly HttpListener _l = new();
         public readonly List<(string method, JsonElement body)> Calls = new();
+        public string LastForm = "";
         public Func<string, (int code, string json)> Reply = _ => (200, "{\"ok\":true,\"result\":{}}");
         public string Base { get; }
 
@@ -83,7 +84,13 @@ public class TgBotTests
                 try { ctx = await _l.GetContextAsync(); } catch { return; }
                 var method = ctx.Request.Url!.AbsolutePath.Split('/').Last();
                 using (var sr = new StreamReader(ctx.Request.InputStream))
-                    lock (Calls) Calls.Add((method, JsonDocument.Parse(sr.ReadToEnd()).RootElement.Clone()));
+                {
+                    var raw = sr.ReadToEnd();
+                    // sendPhoto приходит формой multipart, остальное — JSON
+                    var body = ctx.Request.ContentType?.StartsWith("application/json") == true ? JsonDocument.Parse(raw).RootElement.Clone() : default;
+                    lock (Calls) Calls.Add((method, body));
+                    if (method == "sendPhoto") LastForm = raw;
+                }
                 var (code, json) = Reply(method);
                 ctx.Response.StatusCode = code;
                 var b = Encoding.UTF8.GetBytes(json);
@@ -116,6 +123,31 @@ public class TgBotTests
         Assert.Equal("<b>один</b>", api.Calls[0].body.GetProperty("text").GetString());
         Assert.Equal("два", api.Calls[1].body.GetProperty("text").GetString());
         Assert.True(api.Calls[0].body.GetProperty("disable_notification").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CoverGoesFirstAsPhoto()
+    {
+        using var api = new FakeApi();
+        var r = await WithApi(api, () => TgBot.SendAsync(new TgBot.Config(Token, "@my_channel", false), new[] { "текст" }, default, new byte[] { 0x89, 0x50, 0x4E, 0x47 }));
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal(new[] { "sendPhoto", "sendMessage" }, api.Calls.Select(c => c.method));
+        Assert.Contains("@my_channel", api.LastForm);
+        Assert.Contains("cover.png", api.LastForm);
+    }
+
+    [Fact]
+    public void CoverGlyphAndTopicsForEveryUnit()
+    {
+        foreach (var u in Db.Course)
+        {
+            var g = Matsubakira.Views.TgCover.Glyph(u);
+            Assert.Single(g);
+            var topics = Matsubakira.Views.TgCover.Topics(u);
+            Assert.InRange(topics.Count, 1, 4);
+            Assert.All(topics, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+        }
+        Assert.NotEqual(Matsubakira.Views.TgCover.LevelColor("N5"), Matsubakira.Views.TgCover.LevelColor("N1"));
     }
 
     [Fact]
