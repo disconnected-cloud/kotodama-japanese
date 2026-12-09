@@ -297,6 +297,7 @@ public sealed class PathPage : UserControl, IPage
         // пост для канала — у каждого юнита, даже закрытого: публиковать можно в своём темпе, не проходя курс
         var tg = new Button { Content = Art.MonoIcon("telegram", 15, U.B(ProgressStore.P.TgPublished.Contains(u.Id) ? "Accent" : "Muted")), Classes = { "IconButton" }, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
             .Tip($"Пост для Telegram: юнит {u.Num}");
+        Avalonia.Automation.AutomationProperties.SetName(tg, $"Пост для Telegram: юнит {u.Num}");
         tg.Click += (_, e) => { e.Handled = true; Shell.Open(new TgPostPage(u)); };
         acts.Children.Add(tg);
         info.Children.Add(acts.Col(1));

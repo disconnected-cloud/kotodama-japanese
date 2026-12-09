@@ -30,8 +30,8 @@ public sealed class TgPostPage : UserControl, IPage
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         nav.Children.Add(U.Btn("Рубрики", () => Shell.Open(new TgRubricsPage()), "Outline").Tip("Слово дня, кандзи дня и викторина-опрос — короткие посты между юнитами"));
         var prev = Course.Prev(u); var next = Course.Next(u);
-        nav.Children.Add(U.Btn("", () => Go(prev), "", "").Also(b => { b.IsEnabled = prev != null; b.Tip(prev == null ? null : $"Юнит {prev.Num}: {prev.Title}"); }));
-        nav.Children.Add(U.Btn("", () => Go(next), "", "").Also(b => { b.IsEnabled = next != null; b.Tip(next == null ? null : $"Юнит {next.Num}: {next.Title}"); }));
+        nav.Children.Add(U.Btn("", () => Go(prev), "", "").Also(b => { b.IsEnabled = prev != null; b.Tip(prev == null ? null : $"Юнит {prev.Num}: {prev.Title}"); Avalonia.Automation.AutomationProperties.SetName(b, "Предыдущий юнит"); }));
+        nav.Children.Add(U.Btn("", () => Go(next), "", "").Also(b => { b.IsEnabled = next != null; b.Tip(next == null ? null : $"Юнит {next.Num}: {next.Title}"); Avalonia.Automation.AutomationProperties.SetName(b, "Следующий юнит"); }));
 
         var root = new StackPanel();
         root.Children.Add(U.Header("送", "Пост для Telegram", $"Юнит {u.Num} · {u.Level} — {u.Title}", nav));
@@ -81,7 +81,7 @@ public sealed class TgPostPage : UserControl, IPage
             g.Children.Add(U.Stack(U.T("Публикация в канал", "H3", 15),
                 U.T($"Канал {c.Chat}{(c.Silent ? " · без звука" : "")} · через бота", "Muted", 12.5).Also(t => t.TextWrapping = TextWrapping.Wrap)).CenterV().M(14, 0, 10, 0).Col(1));
             var send = U.Btn("Опубликовать", Publish, "Primary", "");
-            var gear = U.Btn("", () => { _botSetup = true; OnShown(); }, "", "").Tip("Настройки бота");
+            var gear = U.Btn("", () => { _botSetup = true; OnShown(); }, "", "").Tip("Настройки бота").Also(b => Avalonia.Automation.AutomationProperties.SetName(b, "Настройки бота"));
             g.Children.Add(U.Row(6, send, gear).CenterV().Col(2));
             sp.Children.Add(g);
             sp.Children.Add(AutoRow(c));
