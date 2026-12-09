@@ -14,7 +14,9 @@ namespace Matsubakira.Services;
 /// </summary>
 public static class TgBot
 {
-    public sealed record Config(string Token, string Chat, bool Silent);
+    /// <summary>AutoTime — время ежедневной автопубликации («10:00», "" — выключена), AutoLast — дата последней (yyyy-MM-dd).
+    /// Хранятся вместе с токеном, только на этом компьютере: при синхронизации двух компьютеров юнит не уйдёт в канал дважды.</summary>
+    public sealed record Config(string Token, string Chat, bool Silent, string AutoTime = "", string AutoLast = "");
     public sealed record Result(bool Ok, string Message);
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -61,11 +63,16 @@ public static class TgBot
             w.WriteBoolean("protected", OperatingSystem.IsWindows());
             w.WriteString("chat", c.Chat.Trim());
             w.WriteBoolean("silent", c.Silent);
+            w.WriteString("autoTime", c.AutoTime);
+            w.WriteString("autoLast", c.AutoLast);
             w.WriteEndObject();
         }
         File.WriteAllBytes(FilePath, ms.ToArray());
         _cfg = c; _loaded = true;
     }
+
+    /// <summary>Перечитать настройки из файла при следующем обращении.</summary>
+    public static void Reload() => _loaded = false;
 
     public static void Forget()
     {
@@ -83,7 +90,8 @@ public static class TgBot
             var tok = r.GetProperty("token").GetString() ?? "";
             bool prot = r.TryGetProperty("protected", out var p) && p.GetBoolean();
             if (prot) tok = Unprotect(tok) ?? "";
-            return new Config(tok, r.GetProperty("chat").GetString() ?? "", r.TryGetProperty("silent", out var s) && s.GetBoolean());
+            string Str(string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            return new Config(tok, r.GetProperty("chat").GetString() ?? "", r.TryGetProperty("silent", out var s) && s.GetBoolean(), Str("autoTime"), Str("autoLast"));
         }
         catch (Exception e) { CrashReport.Warn("Настройки бота", e); return null; }
     }

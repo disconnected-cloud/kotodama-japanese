@@ -84,6 +84,7 @@ public sealed class TgPostPage : UserControl, IPage
             var gear = U.Btn("", () => { _botSetup = true; OnShown(); }, "", "").Tip("Настройки бота");
             g.Children.Add(U.Row(6, send, gear).CenterV().Col(2));
             sp.Children.Add(g);
+            sp.Children.Add(AutoRow(c));
             return U.Card(sp, new Thickness(16, 14, 16, 14)).M(0, 0, 0, 14);
         }
 
@@ -123,7 +124,7 @@ public sealed class TgPostPage : UserControl, IPage
             var tok = token.Text?.Trim() ?? "";
             if (!TgBot.ValidToken(tok)) { status.Text = "Токен не похож на токен бота: цифры, двоеточие и длинная строка — скопируй целиком у @BotFather."; return; }
             if (TgBot.NormalizeChat(chat.Text ?? "") is not { } ch) { status.Text = "Адрес канала: @имя (латиница, от 5 знаков) или ссылка t.me/имя."; return; }
-            var cfg = new TgBot.Config(tok, ch, silent);
+            var cfg = new TgBot.Config(tok, ch, silent, cur?.AutoTime ?? "", cur?.AutoLast ?? "");
             check.IsEnabled = false; status.Text = "Проверяю…";
             try
             {
@@ -139,6 +140,39 @@ public sealed class TgPostPage : UserControl, IPage
             ((Panel)row).Children.Add(U.Btn("Забыть бота", () => { TgBot.Forget(); _botSetup = false; OnShown(); }, "Ghost").M(8, 0, 0, 0));
         sp.Children.Add(row.M(0, 12, 0, 0));
         return U.Card(sp, new Thickness(20, 16, 20, 16)).M(0, 0, 0, 14);
+    }
+
+    /// <summary>Автопубликация: каждый день в выбранное время — следующий неопубликованный юнит.</summary>
+    Control AutoRow(TgBot.Config c)
+    {
+        var sp = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        bool on = c.AutoTime.Length > 0;
+        var next = TgAuto.NextUnit;
+        var sub = next == null ? "Все юниты уже в канале"
+            : on ? $"Каждый день в {c.AutoTime}, пока Kotodama открыта или в трее. Следующий — юнит {next.Num}: {next.Title}"
+            : $"Следующий неопубликованный — юнит {next.Num}: {next.Title}";
+        sp.Children.Add(U.Switch("Публиковать по юниту в день", on, v =>
+        {
+            var cur = TgBot.Current!;
+            // включили после сегодняшнего времени — первый пост завтра, а не сразу
+            var at = v ? (cur.AutoTime.Length > 0 ? cur.AutoTime : "10:00") : "";
+            bool late = v && TimeSpan.TryParse(at, out var t) && DateTime.Now.TimeOfDay >= t;
+            TgBot.Save(cur with { AutoTime = at, AutoLast = late ? DateTime.Now.ToString("yyyy-MM-dd") : cur.AutoLast });
+            Shell.Toast(v ? $"Автопубликация включена: каждый день в {at}{(late ? ", начиная с завтра" : "")}" : "Автопубликация выключена", "送");
+            OnShown();
+        }, sub));
+        if (on)
+        {
+            var times = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+            foreach (var t in new[] { "08:00", "10:00", "12:00", "15:00", "18:00", "20:00" })
+            {
+                var rb = new RadioButton { Classes = { "ChipRadio" }, Content = t, GroupName = "tgauto", IsChecked = c.AutoTime == t, Margin = new Thickness(0, 0, 6, 6) };
+                rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && TgBot.Current is { } cur && cur.AutoTime != t) { TgBot.Save(cur with { AutoTime = t }); OnShown(); } };
+                times.Children.Add(rb);
+            }
+            sp.Children.Add(times);
+        }
+        return sp;
     }
 
     async void Publish()

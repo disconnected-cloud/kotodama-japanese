@@ -152,6 +152,40 @@ public class TgBotTests
     }
 
     [Fact]
+    public void AutoPostIsDueOncePerDayAfterTime()
+    {
+        var c = new TgBot.Config(Token, "@my_channel", false, "10:00", "");
+        Assert.False(Matsubakira.Views.TgAuto.Due(c, new DateTime(2026, 12, 10, 9, 59, 0)));
+        Assert.True(Matsubakira.Views.TgAuto.Due(c, new DateTime(2026, 12, 10, 10, 0, 0)));
+        Assert.False(Matsubakira.Views.TgAuto.Due(c with { AutoLast = "2026-12-10" }, new DateTime(2026, 12, 10, 18, 0, 0)));
+        Assert.True(Matsubakira.Views.TgAuto.Due(c with { AutoLast = "2026-12-09" }, new DateTime(2026, 12, 10, 18, 0, 0)));
+        Assert.False(Matsubakira.Views.TgAuto.Due(c with { AutoTime = "" }, new DateTime(2026, 12, 10, 18, 0, 0)));
+    }
+
+    [Fact]
+    public void AutoSettingsSurviveSaveAndNextUnitSkipsPublished()
+    {
+        try
+        {
+            TgBot.Save(new TgBot.Config(Token, "@my_channel", false, "18:00", "2026-12-09"));
+            TgBot.Reload(); // из файла, а не из памяти
+            Assert.Equal(Token, TgBot.Current!.Token);
+            Assert.Equal("18:00", TgBot.Current!.AutoTime);
+            Assert.Equal("2026-12-09", TgBot.Current!.AutoLast);
+        }
+        finally { TgBot.Forget(); }
+        var saved = ProgressStore.P.TgPublished.ToList();
+        try
+        {
+            ProgressStore.P.TgPublished.Clear();
+            Assert.Equal(Db.Course[0], Matsubakira.Views.TgAuto.NextUnit);
+            ProgressStore.P.TgPublished.Add(Db.Course[0].Id);
+            Assert.Equal(Db.Course[1], Matsubakira.Views.TgAuto.NextUnit);
+        }
+        finally { ProgressStore.P.TgPublished.Clear(); foreach (var id in saved) ProgressStore.P.TgPublished.Add(id); }
+    }
+
+    [Fact]
     public void CoverGlyphAndTopicsForEveryUnit()
     {
         foreach (var u in Db.Course)
