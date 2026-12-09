@@ -137,6 +137,21 @@ public class TgBotTests
     }
 
     [Fact]
+    public async Task QuizIsSentAsTelegramQuizPoll()
+    {
+        using var api = new FakeApi();
+        var q = new TgRubric.QuizPoll("Как переводится 水?", new[] { "огонь", "вода", "дерево" }, 1, "水 — mizu — вода");
+        var r = await WithApi(api, () => TgBot.SendQuizAsync(new TgBot.Config(Token, "@my_channel", false), q));
+        Assert.True(r.Ok, r.Message);
+        var b = api.Calls.Single().body;
+        Assert.Equal("sendPoll", api.Calls.Single().method);
+        Assert.Equal("quiz", b.GetProperty("type").GetString());
+        Assert.Equal(1, b.GetProperty("correct_option_id").GetInt32());
+        Assert.True(b.GetProperty("is_anonymous").GetBoolean());
+        Assert.Equal("вода", b.GetProperty("options")[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public void CoverGlyphAndTopicsForEveryUnit()
     {
         foreach (var u in Db.Course)

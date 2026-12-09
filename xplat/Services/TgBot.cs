@@ -136,6 +136,25 @@ public static class TgBot
         return new(true, htmlParts.Count > 1 ? $"Опубликовано: {htmlParts.Count} сообщения" : "Опубликовано");
     }
 
+    /// <summary>Викторина — опрос-квиз Telegram: подписчики отвечают, Telegram показывает верный ответ и пояснение.</summary>
+    public static async Task<Result> SendQuizAsync(Config c, TgRubric.QuizPoll q, CancellationToken ct = default)
+    {
+        var r = await CallAsync(c.Token, "sendPoll", w =>
+        {
+            w.WriteString("chat_id", c.Chat);
+            w.WriteString("question", q.Question);
+            w.WriteStartArray("options");
+            foreach (var o in q.Options) { w.WriteStartObject(); w.WriteString("text", o); w.WriteEndObject(); }
+            w.WriteEndArray();
+            w.WriteString("type", "quiz");
+            w.WriteBoolean("is_anonymous", true); // в каналах опросы только анонимные
+            w.WriteNumber("correct_option_id", q.Correct);
+            w.WriteString("explanation", q.Explanation);
+            w.WriteBoolean("disable_notification", c.Silent);
+        }, ct);
+        return r.ok ? new(true, "Викторина опубликована") : new(false, r.error);
+    }
+
     /// <summary>Обложка — отдельным сообщением-картинкой (sendPhoto, multipart) перед текстом поста.</summary>
     static async Task<(bool ok, string error)> PhotoAsync(Config c, byte[] png, CancellationToken ct)
     {

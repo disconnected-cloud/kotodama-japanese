@@ -28,6 +28,7 @@ public sealed class TgPostPage : UserControl, IPage
     {
         var u = _u;
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        nav.Children.Add(U.Btn("Рубрики", () => Shell.Open(new TgRubricsPage()), "Outline").Tip("Слово дня, кандзи дня и викторина-опрос — короткие посты между юнитами"));
         var prev = Course.Prev(u); var next = Course.Next(u);
         nav.Children.Add(U.Btn("", () => Go(prev), "", "").Also(b => { b.IsEnabled = prev != null; b.Tip(prev == null ? null : $"Юнит {prev.Num}: {prev.Title}"); }));
         nav.Children.Add(U.Btn("", () => Go(next), "", "").Also(b => { b.IsEnabled = next != null; b.Tip(next == null ? null : $"Юнит {next.Num}: {next.Title}"); }));
@@ -343,7 +344,7 @@ public sealed class TgPostPage : UserControl, IPage
         bar.Children.Add(U.T(msgs.Count == 1 ? "Одно сообщение — помещается целиком" : $"{msgs.Count} сообщения подряд: у Telegram предел {TgPost.Limit} знаков", "Muted", 12.5)
             .Also(t => t.TextWrapping = TextWrapping.Wrap).CenterV());
         if (msgs.Count > 1)
-            bar.Children.Add(U.Btn("Всё одним текстом", () => Copy(string.Join("\n\n", texts), "Все части скопированы"), "", "").Col(1));
+            bar.Children.Add(U.Btn("Всё одним текстом", () => Copy(this, string.Join("\n\n", texts), "Все части скопированы"), "", "").Col(1));
         _preview.Children.Add(bar.M(0, 0, 0, 10));
 
         for (int i = 0; i < msgs.Count; i++)
@@ -352,14 +353,14 @@ public sealed class TgPostPage : UserControl, IPage
             int len = TgPost.VisibleLength(msgs[i]);
             var head = U.Cols("*", "auto");
             head.Children.Add(U.T(msgs.Count > 1 ? $"СООБЩЕНИЕ {i + 1} ИЗ {msgs.Count} · {len:N0} / {TgPost.Limit:N0}" : $"{len:N0} / {TgPost.Limit:N0} ЗНАКОВ", "Overline").CenterV());
-            head.Children.Add(U.Btn("Скопировать", () => Copy(texts[k], msgs.Count > 1 ? $"Сообщение {k + 1} скопировано — вставь в канал" : "Пост скопирован — вставь в канал"), "Primary", "").Col(1));
+            head.Children.Add(U.Btn("Скопировать", () => Copy(this, texts[k], msgs.Count > 1 ? $"Сообщение {k + 1} скопировано — вставь в канал" : "Пост скопирован — вставь в канал"), "Primary", "").Col(1));
             _preview.Children.Add(head.M(0, i == 0 ? 0 : 18, 0, 8));
             _preview.Children.Add(Bubble(msgs[i]));
         }
     }
 
     /// <summary>Сообщение в стиле канала: «пузырь» с жирным, курсивом и закрытым спойлером (нажми — откроется).</summary>
-    static Control Bubble(List<TgPost.Line> lines)
+    internal static Control Bubble(List<TgPost.Line> lines)
     {
         var tb = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14.5, LineHeight = 22, Foreground = U.B("Text") };
         var spoilers = new List<Run>();
@@ -390,11 +391,11 @@ public sealed class TgPostPage : UserControl, IPage
         };
     }
 
-    async void Copy(string text, string done)
+    internal static async void Copy(Control from, string text, string done)
     {
         try
         {
-            var clip = TopLevel.GetTopLevel(this)?.Clipboard;
+            var clip = TopLevel.GetTopLevel(from)?.Clipboard;
             if (clip == null) { Shell.Toast("Буфер обмена недоступен", "!"); return; }
             await clip.SetTextAsync(text);
             Shell.Toast(done, "送");
