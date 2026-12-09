@@ -86,7 +86,8 @@ public static class TgPost
                     var ks = KanjiOfStep(u, s).Take(Math.Min(o.MaxItems, Math.Max(1, s.Count))).ToList();
                     if (ks.Count == 0) break;
                     var l = ks.Select(k => Line.Of(B(k.Char), P(" — " + k.Ru), P(Readings(k)))).ToList();
-                    secs.Add(new("🈴", $"Кандзи {s.Level}", l));
+                    // у юнита бывает несколько шагов кандзи — заголовок с диапазоном знаков различает их
+                    secs.Add(new("🈴", ks.Count > 1 ? $"Кандзи {s.Level ?? "N5"}: {ks[0].Char}…{ks[^1].Char}" : $"Кандзи {s.Level ?? "N5"}", l));
                     break;
                 }
                 case "speech" when o.Phrases && s.Id >= 1 && s.Id <= Db.SpeechLessons.Length:
