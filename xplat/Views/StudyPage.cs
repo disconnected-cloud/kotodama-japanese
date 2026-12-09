@@ -231,7 +231,8 @@ public sealed class StudyPage : UserControl, IPage, IKeyTarget, IFocusPage
 
     ToggleButton Chip(string text, bool on, Action<bool> set, string tip)
     {
-        var tb = new ToggleButton { Classes = { "Chip" }, Content = text, IsChecked = on }.Tip(tip);
+        // явный отступ: иначе у первого чипа оставался нижний отступ стиля, а второй растягивался на высоту ряда — чипы стояли вразнобой
+        var tb = new ToggleButton { Classes = { "Chip" }, Content = text, IsChecked = on, Margin = new Thickness(0, 0, 0, Shell.Compact ? 8 : 0), VerticalAlignment = VerticalAlignment.Center }.Tip(tip);
         void Apply(bool v)
         {
             set(v); ProgressStore.Notify();

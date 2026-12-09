@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using RadioButton = Matsubakira.Compat.RadioButton;
+using Matsubakira.Controls;
 using Matsubakira.Services;
 
 namespace Matsubakira.Views;
@@ -37,6 +38,7 @@ public sealed class TgPostPage : UserControl, IPage
         var cols = new Grid { ColumnDefinitions = new ColumnDefinitions(Shell.Compact ? "*" : "340,*") };
         var settings = Settings();
         var right = new StackPanel();
+        right.Children.Add(BotCard());
         right.Children.Add(PublishedRow());
         right.Children.Add(_preview);
         if (Shell.Compact)
@@ -60,6 +62,104 @@ public sealed class TgPostPage : UserControl, IPage
         if (u == null) return;
         _u = u;
         OnShown();
+    }
+
+    // ─────────── Публикация через бота ───────────
+
+    bool _botSetup;
+
+    Control BotCard()
+    {
+        var sp = new StackPanel();
+        if (TgBot.Configured && !_botSetup)
+        {
+            var c = TgBot.Current!;
+            var g = U.Cols("auto", "*", "auto");
+            g.Children.Add(Art.Icon("telegram", 40).CenterV());
+            g.Children.Add(U.Stack(U.T("Публикация в канал", "H3", 15),
+                U.T($"Канал {c.Chat}{(c.Silent ? " · без звука" : "")} · через бота", "Muted", 12.5).Also(t => t.TextWrapping = TextWrapping.Wrap)).CenterV().M(14, 0, 10, 0).Col(1));
+            var send = U.Btn("Опубликовать", Publish, "Primary", "");
+            var gear = U.Btn("", () => { _botSetup = true; OnShown(); }, "", "").Tip("Настройки бота");
+            g.Children.Add(U.Row(6, send, gear).CenterV().Col(2));
+            sp.Children.Add(g);
+            return U.Card(sp, new Thickness(16, 14, 16, 14)).M(0, 0, 0, 14);
+        }
+
+        if (!_botSetup)
+        {
+            // не настроен — одна строка-приглашение, без лишнего шума
+            var g = U.Cols("*", "auto");
+            g.Children.Add(U.Stack(U.T("Публиковать сразу в канал", "H3", 14.5),
+                U.T("Одной кнопкой, через своего бота — без копирования. Настройка — минута.", "Muted", 12.5).Also(t => t.TextWrapping = TextWrapping.Wrap)).CenterV());
+            g.Children.Add(U.Btn("Настроить", () => { _botSetup = true; OnShown(); }, "", "").CenterV().M(10, 0, 0, 0).Col(1));
+            return U.Card(g, new Thickness(18, 12, 14, 12)).M(0, 0, 0, 14);
+        }
+
+        // настройка: три шага, поля и проверка
+        sp.Children.Add(U.T("Бот для канала", "H3", 15.5).M(0, 0, 0, 8));
+        string[] steps =
+        {
+            "1. В Telegram открой @BotFather → /newbot → придумай имя. Он пришлёт токен вида 123456789:AA…",
+            "2. В канале: Управление каналом → Администраторы → Добавить → найди своего бота, разреши «Публикация сообщений».",
+            "3. Вставь токен и адрес канала ниже и нажми «Проверить».",
+        };
+        foreach (var s in steps) sp.Children.Add(U.T(s, "Body", 13).Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 0, 0, 6));
+        var cur = TgBot.Current;
+        var token = new TextBox { Text = cur?.Token ?? "", Watermark = "Токен бота", PasswordChar = '•', FontSize = 14, MinHeight = 38, Margin = new Thickness(0, 8, 0, 0) };
+        var chat = new TextBox { Text = cur?.Chat ?? "", Watermark = "@канал или ссылка t.me/…", FontSize = 14, MinHeight = 38, Margin = new Thickness(0, 8, 0, 0) };
+        bool silent = cur?.Silent ?? false;
+        sp.Children.Add(token);
+        sp.Children.Add(chat);
+        sp.Children.Add(U.Switch("Публиковать без звука", silent, v => silent = v, "Подписчики не получат звуковое уведомление").M(0, 6, 0, 0));
+        var status = U.T("Токен хранится только на этом компьютере, зашифрованным; в экспорт и синхронизацию не попадает.", "Muted", 12)
+            .Also(t => t.TextWrapping = TextWrapping.Wrap).M(0, 6, 0, 0);
+        sp.Children.Add(status);
+
+        var check = U.Btn("Проверить и сохранить", () => { }, "Primary", "");
+        check.Click += async (_, _) =>
+        {
+            var tok = token.Text?.Trim() ?? "";
+            if (!TgBot.ValidToken(tok)) { status.Text = "Токен не похож на токен бота: цифры, двоеточие и длинная строка — скопируй целиком у @BotFather."; return; }
+            if (TgBot.NormalizeChat(chat.Text ?? "") is not { } ch) { status.Text = "Адрес канала: @имя (латиница, от 5 знаков) или ссылка t.me/имя."; return; }
+            var cfg = new TgBot.Config(tok, ch, silent);
+            check.IsEnabled = false; status.Text = "Проверяю…";
+            try
+            {
+                var r = await TgBot.CheckAsync(cfg);
+                if (r.Ok) { TgBot.Save(cfg); _botSetup = false; Shell.Toast("Бот настроен: " + r.Message, "送"); OnShown(); }
+                else status.Text = r.Message;
+            }
+            catch (InvalidOperationException e) { status.Text = "Нельзя: " + e.Message; }
+            finally { check.IsEnabled = true; }
+        };
+        var row = U.Row(8, check, U.Btn("Отмена", () => { _botSetup = false; OnShown(); }, "Ghost"));
+        if (TgBot.Configured)
+            ((Panel)row).Children.Add(U.Btn("Забыть бота", () => { TgBot.Forget(); _botSetup = false; OnShown(); }, "Ghost").M(8, 0, 0, 0));
+        sp.Children.Add(row.M(0, 12, 0, 0));
+        return U.Card(sp, new Thickness(20, 16, 20, 16)).M(0, 0, 0, 14);
+    }
+
+    async void Publish()
+    {
+        if (TgBot.Current is not { } c) return;
+        List<string> parts;
+        try { parts = TgPost.Split(TgPost.Build(_u, O), _u.Title).Select(m => TgPost.Render(m, "html")).ToList(); }
+        catch (Exception e) { CrashReport.Warn("Пост для Telegram", e); Shell.Toast("Не удалось собрать пост", "!"); return; }
+        var again = ProgressStore.P.TgPublished.Contains(_u.Id) ? " Этот юнит уже отмечен опубликованным." : "";
+        var what = parts.Count > 1 ? $"{parts.Count} сообщения" : "пост";
+        if (!await Shell.Confirm($"Опубликовать {what} юнита {_u.Num} «{_u.Title}» в {c.Chat}?{again}", "Опубликовать")) return;
+        Shell.Toast("Публикую…", "送");
+        try
+        {
+            var r = await TgBot.SendAsync(c, parts);
+            if (!r.Ok) { Shell.Toast("Не опубликовано: " + r.Message, "!"); return; }
+            ProgressStore.P.TgPublished.Add(_u.Id);
+            ProgressStore.Notify();
+            Shell.Toast(Course.Next(_u) is { } n ? $"{r.Message} в {c.Chat}! Следующий — юнит {n.Num}" : $"{r.Message} в {c.Chat}!", "送");
+            OnShown();
+        }
+        catch (InvalidOperationException e) { Shell.Toast("Нельзя: " + e.Message, "!"); }
+        catch (Exception e) { CrashReport.Warn("Публикация в Telegram", e); Shell.Toast("Не опубликовано: " + e.Message, "!"); }
     }
 
     // ─────────── Отметка «опубликовано» ───────────
@@ -135,7 +235,7 @@ public sealed class TgPostPage : UserControl, IPage
 
     TextBox Box(string text, string watermark, Action<string> set)
     {
-        var tb = new TextBox { Text = text, Watermark = watermark };
+        var tb = new TextBox { Text = text, Watermark = watermark, FontSize = 14, MinHeight = 38 };
         tb.TextChanged += (_, _) => { set(tb.Text ?? ""); Changed(); };
         return tb;
     }
