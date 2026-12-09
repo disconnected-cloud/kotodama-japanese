@@ -218,8 +218,31 @@ public sealed class TgPostPage : UserControl, IPage
             ProgressStore.Notify();
             if (v && Course.Next(_u) is { } n && !ProgressStore.P.TgPublished.Contains(n.Id))
                 Shell.Toast($"Отмечено! Следующий — юнит {n.Num}: стрелка «→» вверху", "送");
+            OnShown(); // обновить карту публикаций
         }, $"Отмечено {done} из {total} юнитов · отметка видна на «Пути»");
-        return U.Card(sw, new Thickness(18, 8, 18, 8)).M(0, 0, 0, 14);
+        return U.Card(U.Stack(sw, PublishMap()), new Thickness(18, 8, 18, 12)).M(0, 0, 0, 14);
+    }
+
+    /// <summary>Карта публикаций: квадрат на каждый юнит — опубликованные закрашены, этот обведён, нажатие — к посту юнита.</summary>
+    Control PublishMap()
+    {
+        var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var pub = ProgressStore.P.TgPublished;
+        IBrush accent = U.B("Accent"), soft = U.B("Surface3"), onAccent = U.B("OnAccent"), muted = U.B("Muted");
+        foreach (var cu in Db.Course)
+        {
+            var unit = cu;
+            bool done = pub.Contains(cu.Id), me = cu == _u;
+            var cell = new Border
+            {
+                Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 5, 5),
+                Background = done ? accent : soft, BorderBrush = me ? U.B("Text") : null, BorderThickness = new Thickness(me ? 2 : 0),
+                Child = new TextBlock { Text = cu.Num.ToString(), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = done ? onAccent : muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            }.Tip($"Юнит {cu.Num} · {cu.Level}: {cu.Title}{(done ? " — в канале" : "")}");
+            if (!me) cell.OnClick(() => Go(unit), $"Пост юнита {cu.Num}");
+            wrap.Children.Add(cell);
+        }
+        return wrap;
     }
 
     // ─────────── Настройки поста ───────────
