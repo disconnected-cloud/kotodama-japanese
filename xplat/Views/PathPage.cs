@@ -321,12 +321,23 @@ public sealed class UnitPage : UserControl, IPage, IResumable
     public string ResumeKey => $"unit:{_u.Id}";
     public string ResumeTitle => $"Юнит {_u.Num} · {_u.Title}";
     public string Title => $"Юнит {_u.Num}";
-    public UnitPage(CourseUnit u) => _u = u;
+    public UnitPage(CourseUnit u)
+    {
+        _u = u;
+        // окно растянули или сузили через порог — перестраиваем в одну или две колонки
+        SizeChanged += (_, _) => { if (Content != null && Wide != _wide) OnShown(); };
+    }
+
+    bool _wide;
+    /// <summary>Широкое окно (7.4.1): теория слева, практика и итоговый тест — справа, на виду.</summary>
+    bool Wide => !Shell.Compact && Bounds.Width >= 1260;
 
     public void OnShown()
     {
         var u = _u;
-        var root = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Center };
+        _wide = Wide;
+        var root = new StackPanel { MaxWidth = _wide ? 1200 : 760, HorizontalAlignment = HorizontalAlignment.Center };
+        var prac = _wide ? new StackPanel() : root;
         root.Children.Add(U.T($"ЮНИТ {u.Num} · {u.Level}", "Overline"));
         // заголовок и «Пост для Telegram» рядом: материал юнита — готовым постом для канала
         var title = U.Cols("*", "auto");
@@ -361,16 +372,24 @@ public sealed class UnitPage : UserControl, IPage, IResumable
             ok.HorizontalAlignment = HorizontalAlignment.Left; ok.Margin = new Thickness(0, 10, 0, 0);
             th.Children.Add(ok);
         }
-        root.Children.Add(U.Card(th, new Thickness(24, 20, 24, 20)));
+        var theory = U.Card(th, new Thickness(24, 20, 24, 20));
+        if (_wide)
+        {
+            var cols = new Grid { ColumnDefinitions = new ColumnDefinitions("*,24,400") };
+            cols.Children.Add(theory.Also(c => c.VerticalAlignment = VerticalAlignment.Top));
+            cols.Children.Add(prac.Col(2));
+            root.Children.Add(cols);
+        }
+        else root.Children.Add(theory);
 
         // ─────────── Практика ───────────
-        root.Children.Add(U.Row(10, U.Jp("練", 18, U.B("Accent"), true).CenterV(), U.T("Практика", "H2").CenterV()).M(0, 24, 0, 10));
+        prac.Children.Add(U.Row(10, U.Jp("練", 18, U.B("Accent"), true).CenterV(), U.T("Практика", "H2").CenterV()).M(0, _wide ? 14 : 24, 0, 10));
         bool prevDone = theoryDone;
         for (int i = 0; i < u.Steps.Length; i++)
         {
             bool done = Course.StepDone(u, i);
             bool open = prevDone || done;
-            root.Children.Add(StepRow(u, i, done, open, isNext: open && !done && prevDone));
+            prac.Children.Add(StepRow(u, i, done, open, isNext: open && !done && prevDone));
             prevDone = done && prevDone;
         }
 
@@ -393,14 +412,14 @@ public sealed class UnitPage : UserControl, IPage, IResumable
             }, ready && !passed ? "Primary" : "").CenterV().Col(2));
             var ec = new Border { Classes = { "Card" }, Padding = new Thickness(14, 12, 12, 12), Margin = new Thickness(0, 8, 0, 8), Child = eg };
             if (ready && !passed) ec.BorderBrush = U.B("Accent");
-            root.Children.Add(ec);
+            prac.Children.Add(ec);
         }
 
         if (Course.Complete(u) && Course.Next(u) is { } next)
         {
             var nb = U.Btn($"Следующий юнит: {next.Title}", () => { Shell.Back(); Shell.Open(new UnitPage(next)); }, "Primary", "");
             nb.HorizontalAlignment = HorizontalAlignment.Left; nb.Margin = new Thickness(0, 16, 0, 0);
-            root.Children.Add(nb);
+            prac.Children.Add(nb);
         }
         Anim.Stagger(root, 40, 0, 14);
         Content = U.Page(new Grid { Children = { root } });
