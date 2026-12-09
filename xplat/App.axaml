@@ -91,6 +91,12 @@
     </Style>
     <Style Selector="Button.Primary TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnAccent}"/></Style>
 
+    <!-- Второстепенная кнопка рядом с главной: только контур, фон — при наведении -->
+    <Style Selector="Button.Outline">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Faint}"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+    </Style>
     <Style Selector="Button.Ghost">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>

@@ -57,6 +57,15 @@ public class MainWindow : Window
 #endif
         View = new MainView();
         Content = View;
+        // Mica — только Windows 11 (сборка 22000+) и не в проверочных запусках (снимки CI должны быть одинаковыми)
+        if (ProgressStore.P.Mica && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !Shell.TestRun)
+        {
+            TransparencyLevelHint = new[] { WindowTransparencyLevel.Mica, WindowTransparencyLevel.None };
+            Background = Avalonia.Media.Brushes.Transparent;
+            View.SetMica(true);
+            // система отказала (выключена прозрачность в «Персонализации») — назад к сплошному фону, без чёрного окна
+            Opened += (_, _) => { if (ActualTransparencyLevel != WindowTransparencyLevel.Mica) { Background = U.B("Bg"); View.SetMica(false); } };
+        }
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) View.OnStateChanged(WindowState); };
         Activated += (_, _) => View.UpdateStats();
         // «Сворачивать в трей»: окно прячется, напоминания и слово дня продолжают приходить

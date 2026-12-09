@@ -96,6 +96,7 @@ public sealed class Progress
     public bool NoNetwork { get; set; }
     public string SyncFolder { get; set; } = "";                  // папка синхронизации между компьютерами ("" — выключена)                            // «Без сети»: никаких обращений в интернет
     public bool SystemTheme { get; set; }                          // тема как в Windows (светлая/тёмная по системной настройке)
+    public bool Mica { get; set; }                                 // Windows 11: боковое меню на материале Mica (сквозь него — цвет обоев)
     public bool HideMascot { get; set; }                           // не показывать маскота на главной               // готовить озвучку сессии заранее (VOICEVOX в фоне)
     public int Schema { get; set; }                                // номер схемы прогресса: применённые миграции (ProgressStore.Migrations)
     public int StudySessions { get; set; }                         // всего пройдено сессий

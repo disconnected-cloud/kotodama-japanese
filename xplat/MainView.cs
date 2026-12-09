@@ -28,6 +28,19 @@ public partial class MainView : UserControl
     readonly ContentControl _host = new() { Focusable = false };
     readonly TranslateTransform _hostShift = new();
     readonly Border _sidebar = new();
+    Grid? _main;
+
+    /// <summary>
+    /// Mica (Windows 11): окно прозрачное, система рисует под ним материал с оттенком обоев. Сквозь него видно только
+    /// боковое меню, и то через полупрозрачную подложку темы — текст читается в любой теме; страница — на сплошном фоне.
+    /// </summary>
+    public void SetMica(bool on)
+    {
+        var bg = (ISolidColorBrush)U.B("Bg");
+        Background = on ? Brushes.Transparent : U.B("Bg");
+        _sidebar.Background = on ? new SolidColorBrush(bg.Color, 0.72) : null;
+        if (_main != null) _main.Background = on ? U.B("Bg") : null;
+    }
     readonly ColumnDefinition _sideCol = new(new GridLength(232));
     readonly StackPanel _nav = new();
     readonly Border _navIndicator = new();
@@ -149,6 +162,7 @@ public partial class MainView : UserControl
         main.Children.Add(_mini.RowAt(1));
         if (Shell.Compact) main.Children.Add(BuildTabs().RowAt(2));
         layout.Children.Add(main.Col(1));
+        _main = main;
         _root.Children.Add(layout);
 
         _intro.Background = U.B("Bg");
