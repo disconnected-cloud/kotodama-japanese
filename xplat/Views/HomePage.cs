@@ -28,7 +28,8 @@ public sealed class HomePage : UserControl, IPage
         var root = new StackPanel();
 
         // ─────────── Приветствие ───────────
-        var (jpGreet, ruGreet) = DateTime.Now.Hour switch
+        // в проверочных запусках (снимки CI) — всегда день: иначе эталон главной зависел от часа запуска CI
+        var (jpGreet, ruGreet) = (Shell.TestRun ? 12 : DateTime.Now.Hour) switch
         {
             < 5 => ("こんばんは", "Доброй ночи"),
             < 11 => ("おはようございます", "Доброе утро"),
