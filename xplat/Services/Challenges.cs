@@ -70,10 +70,12 @@ public static class Challenges
     public static List<Challenge> Today()
     {
         int goal = Math.Max(20, ProgressStore.P.DailyGoal);
-        var rnd = new Random(DateTime.Today.DayOfYear * 31 + DateTime.Today.Year);
+        // снимки экрана (ReadOnly) — всегда один и тот же день: иначе эталоны CI «съезжают» каждые сутки
+        var day = ProgressStore.ReadOnly ? new DateTime(2026, 1, 1) : DateTime.Today;
+        var rnd = new Random(day.DayOfYear * 31 + day.Year);
         var picks = Pool.OrderBy(_ => rnd.Next()).Take(3).ToList();
         // «Учиться» — в каждом третьем дне обязательно, остальное как выпало
-        if (DateTime.Today.DayOfYear % 3 == 0 && picks.All(x => x.id != "study")) picks[2] = Pool.First(x => x.id == "study");
+        if (day.DayOfYear % 3 == 0 && picks.All(x => x.id != "study")) picks[2] = Pool.First(x => x.id == "study");
         return picks.Select(x =>
         {
             int t = x.target(goal);
