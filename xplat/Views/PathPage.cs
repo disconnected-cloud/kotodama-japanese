@@ -358,7 +358,7 @@ public sealed class UnitPage : UserControl, IPage, IResumable
         // ─────────── Теория ───────────
         var th = new StackPanel();
         th.Children.Add(U.Row(10, U.Jp("理", 18, U.B("Accent"), true).CenterV(), U.T("Теория", "H2").CenterV()).M(0, 0, 0, 10));
-        foreach (var para in u.Theory) th.Children.Add(U.T(para, "Body", 15).Also(t => t.LineHeight = 25).M(0, 0, 0, 12));
+        foreach (var para in u.Theory) th.Children.Add(U.T(ProgressStore.P.ShowRomaji ? Reading.WithRomaji(para) : para, "Body", 15).Also(t => t.LineHeight = 25).M(0, 0, 0, 12));
         if (u.Examples.Length > 0)
         {
             th.Children.Add(U.T("ПРИМЕРЫ", "Overline").M(0, 6, 0, 8));

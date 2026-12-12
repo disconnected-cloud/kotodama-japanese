@@ -57,7 +57,7 @@ public static class TgPost
         if (o.Theory && u.Theory.Length > 0)
         {
             var l = new List<Line>();
-            foreach (var p in u.Theory) { if (l.Count > 0) l.Add(Line.Empty); l.Add(Line.Of(P(p))); }
+            foreach (var p in u.Theory) { if (l.Count > 0) l.Add(Line.Empty); l.Add(Line.Of(P(o.Romaji ? Reading.WithRomaji(p) : p))); }
             secs.Add(new("📖", "Теория", l));
         }
         if (o.Examples && u.Examples.Length > 0)

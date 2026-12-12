@@ -145,6 +145,9 @@ public static class Db
         return m;
     });
 
+    /// <summary>Проверенная разметка чтения (кана с пробелами между словами, は → わ) для фразы из материалов, если она есть.</summary>
+    public static string? RomajiSegment(string jp) => _romaji.Value.TryGetValue(jp, out var seg) ? seg : null;
+
     /// <summary>Латиница для предложения: заранее размеченные границы слов и частицы (MeCab) → Хэпбёрн.</summary>
     public static string RomajiFor(string jp, string kana) =>
         _romaji.Value.TryGetValue(jp, out var seg) ? Services.Kana.ToRomaji(seg) : Services.Kana.ToRomaji(kana.Length > 0 ? kana : jp);

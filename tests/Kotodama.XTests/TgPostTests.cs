@@ -189,4 +189,30 @@ public class TgPostTests
         Assert.Contains("議長", w["議長|ぎちょう"].ExJp);
         Assert.Contains("勤め", w["勤める|つとめる"].ExJp);
     }
+
+    [Fact]
+    public void TheoryJapaneseGetsRomaji()
+    {
+        var t = Reading.WithRomaji("Числа: 11 = 十一 (じゅういち). Особые чтения: 4 — よん, 7 — なな. Четыре часа — よじ. Вежливая форма: 食べます (ем). Частица は (читается «ва»!).");
+        Assert.Contains("十一 (じゅういち · juuichi)", t);
+        Assert.Contains("よん (yon)", t);
+        Assert.Contains("よじ (yoji)", t);
+        Assert.Contains("食べます (tabemasu; ем)", t);
+        Assert.Contains("は (wa; читается", t);
+        Assert.Equal("Уже с латиницей: です (desu).", Reading.WithRomaji("Уже с латиницей: です (desu)."));
+        // почти каждая японская вставка теории получает латиницу
+        int runs = 0, missing = 0;
+        foreach (var u in Db.Course)
+            foreach (var p in u.Theory)
+            {
+                var a = Reading.WithRomaji(p);
+                foreach (System.Text.RegularExpressions.Match m in Regex.Matches(p, @"[\u3040-\u30ff\u4e00-\u9fff々]+"))
+                {
+                    runs++;
+                    int i = a.IndexOf(m.Value, StringComparison.Ordinal);
+                    if (i < 0 || !Regex.IsMatch(a[(i + m.Length)..], @"^\s*\(?[^)]{0,40}?[a-z]")) missing++;
+                }
+            }
+        Assert.True(missing <= runs / 20, $"без латиницы {missing} из {runs}");
+    }
 }

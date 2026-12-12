@@ -14,6 +14,44 @@ namespace Matsubakira.Services;
 /// </summary>
 public static class Reading
 {
+    static readonly Regex JpRun = new(@"[\u3040-\u30ff\u4e00-\u9fff々ー]+", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Латиница к японским вставкам в русском тексте теории: «よじ» → «よじ (yoji)», «十一 (じゅういち)» → «十一 (じゅういち · juuichi)»,
+    /// «食べます (ем)» → «食べます (tabemasu; ем)». Чтение слов с кандзи — из проверенной разметки (romaji.json), без неё вставка остаётся как есть.
+    /// </summary>
+    public static string WithRomaji(string text)
+    {
+        var sb = new StringBuilder(text.Length + 64);
+        int at = 0;
+        foreach (Match m in JpRun.Matches(text))
+        {
+            sb.Append(text, at, m.Index - at);
+            at = m.Index + m.Length;
+            var run = m.Value;
+            var after = text.AsSpan(at).ToString();
+            bool inParens = m.Index > 0 && text[m.Index - 1] == '(' && after.StartsWith(")");
+            var seg = run.Any(IsKanji) ? Db.RomajiSegment(run) ?? Db.KanaFor(run) : run switch { "は" => "わ", "へ" => "え", "を" => "お", _ => run };
+            if (seg == null || run == "ー") { sb.Append(run); continue; }
+            var romaji = Kana.ToRomaji(seg).Trim();
+            var next = Regex.Match(after, @"^\s*\(([^()]*)\)");
+            if (romaji.Length == 0 || Regex.IsMatch(after, @"^\s*\(?\s*[A-Za-z]")) sb.Append(run);                       // латиница уже есть
+            else if (inParens) sb.Append(run).Append(" · ").Append(romaji);                                                // «(じゅういち)» — чтение в скобках
+            else if (next.Success && JpRun.IsMatch(next.Groups[1].Value) && !Regex.IsMatch(next.Groups[1].Value, "[А-Яа-яЁё]"))
+                sb.Append(run);                                                                                               // за ним чтение в скобках — латиница уйдёт туда
+            else if (next.Success)
+            {
+                // за словом русский перевод в скобках — латиница в те же скобки: «食べます (tabemasu; ем)»
+                var ws = after[..after.IndexOf('(')];
+                sb.Append(run).Append(ws).Append('(').Append(romaji).Append("; ");
+                at += ws.Length + 1;
+            }
+            else sb.Append(run).Append(" (").Append(romaji).Append(')');
+        }
+        sb.Append(text, at, text.Length - at);
+        return sb.ToString();
+    }
+
     public static bool IsKanji(char c) => c is >= '一' and <= '鿿' or >= '㐀' and <= '䶿' or '々' or '〆' or 'ヶ';
 
     /// <summary>Выравнивание «кандзи-фраза ↔ кана»: каждой группе кандзи ставится в соответствие её чтение.</summary>

@@ -19,6 +19,10 @@ for f in GF:
         for q in l["quiz"]: add(re.sub("＿+", q[1], q[0]))   # пропуск «＿＿＿» — один ответ, а не три
 for u in load("course.json"):
     for ex in u["examples"]: add(ex[0], ex[1])
+    # японские вставки в теории юнита («十一 (じゅういち)», «よじ», «食べます») — латиница к ним в посте и на экране юнита
+    for para in u["theory"]:
+        for m in re.finditer(r"[぀-ヿ一-鿿々ー]+", para):
+            if re.search(r"[一-鿿々]", m.group(0)): add(m.group(0))
 for vf in ("vocab.json", "vocab_n4.json", "vocab_plus.json", "vocab_n3.json", "vocab_n2.json", "vocab_n1.json", "vocab_live.json"):
     for topic in load(vf).values():
         for w in topic:
