@@ -401,10 +401,21 @@ public partial class MainView
             case "tgpost": Push(new TgPostPage(Db.Course[12])); break;
             case "tgpost1": Push(new TgPostPage(Db.Course[0])); break;
             case "tgpostw": Push(new TgPostPage(Db.Course[7])); break;
+            case "tgpostre": // перестроить страницу несколько раз подряд, как кнопки «Настроить», «Отмена», «→»
+            {
+                var tp = new TgPostPage(Db.Course[7]); Push(tp);
+                var f = typeof(TgPostPage).GetField("_botSetup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                f.SetValue(tp, true); tp.OnShown(); f.SetValue(tp, false); tp.OnShown(); tp.OnShown();
+                break;
+            }
             case "tgpostbot": // бот «настроен» только в памяти — для снимков кнопок публикации
                 typeof(TgBot).GetField("_cfg", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, new TgBot.Config("123456:demo", "@my_channel", false));
                 typeof(TgBot).GetField("_loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, true);
                 Push(new TgPostPage(Db.Course[7])); break;
+            case "tgcoverpng": // KOTODAMA_OUT=папка — обложки нескольких юнитов разных уровней в PNG
+                foreach (var cu in new[] { 0, 7, 14, 20, 30, 40, 47 }.Where(i => i < Db.Course.Length).Select(i => Db.Course[i]))
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(Environment.GetEnvironmentVariable("KOTODAMA_OUT") ?? ".", $"cover-{cu.Num:00}.png"), TgCover.Png(cu));
+                break;
             case "tgwordspng": // KOTODAMA_OUT=папка — таблицы слов всех юнитов в PNG
                 foreach (var cu in Db.Course)
                     foreach (var (png, i) in TgWords.Pngs(cu).Select((p, i) => (p, i)))

@@ -17,7 +17,7 @@ namespace Matsubakira.Views;
 public sealed class TgPostPage : UserControl, IPage
 {
     CourseUnit _u;
-    readonly StackPanel _preview = new();
+    StackPanel _preview = new();
     DispatcherTimer? _debounce;
     static TgPostOptions O => ProgressStore.P.TgPost;
 
@@ -26,6 +26,10 @@ public sealed class TgPostPage : UserControl, IPage
 
     public void OnShown()
     {
+        // страница перестраивается целиком (настройка бота, соседний юнит, возврат назад): предпросмотр — новый,
+        // старый ещё сидит в прошлом дереве, и Avalonia не даёт вставить его второй раз (падало в 4.3)
+        _debounce?.Stop();
+        _preview = new StackPanel();
         var u = _u;
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         nav.Children.Add(U.Btn("Рубрики", () => Shell.Open(new TgRubricsPage()), "Outline").Tip("Слово дня, кандзи дня и викторина-опрос — короткие посты между юнитами"));
@@ -39,11 +43,12 @@ public sealed class TgPostPage : UserControl, IPage
         var cols = new Grid { ColumnDefinitions = new ColumnDefinitions(Shell.Compact ? "*" : "340,*") };
         var settings = Settings();
         var right = new StackPanel();
+        // сверху то, что публикуется: обложка, таблица слов, текст; карта «что уже в канале» — внизу
         right.Children.Add(BotCard());
-        right.Children.Add(PublishedRow());
         right.Children.Add(CoverCard());
         if (TgWords.Of(u).Count > 0) right.Children.Add(WordsCard());
         right.Children.Add(_preview);
+        right.Children.Add(PublishedRow().M(0, 18, 0, 0));
         if (Shell.Compact)
         {
             cols.RowDefinitions = new RowDefinitions("auto,auto");
