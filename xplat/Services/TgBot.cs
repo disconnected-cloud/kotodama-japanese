@@ -118,13 +118,17 @@ public static class TgBot
         return new(true, $"{bot} → «{title}»");
     }
 
-    /// <summary>Отправка сообщений по порядку (части длинного поста — с паузой, чтобы не упереться в ограничение частоты).</summary>
-    public static async Task<Result> SendAsync(Config c, IReadOnlyList<string> htmlParts, CancellationToken ct = default, byte[]? coverPng = null)
+    /// <summary>Отправка сообщений по порядку (части длинного поста — с паузой, чтобы не упереться в ограничение частоты).
+    /// Картинки (обложка, таблица слов) идут перед текстом: одна — фото, несколько — альбомом.</summary>
+    public static async Task<Result> SendAsync(Config c, IReadOnlyList<string> htmlParts, CancellationToken ct = default, byte[]? coverPng = null, IReadOnlyList<byte[]>? tablePngs = null)
     {
-        if (coverPng != null)
+        var photos = new List<byte[]>();
+        if (coverPng != null) photos.Add(coverPng);
+        if (tablePngs != null) photos.AddRange(tablePngs);
+        if (photos.Count > 0)
         {
-            var r = await PhotoAsync(c, coverPng, ct);
-            if (!r.ok) return new(false, "Обложка: " + r.error);
+            var r = await PhotosAsync(c, photos.Take(AlbumMax).ToList(), ct);
+            if (!r.ok) return new(false, (coverPng != null ? "Обложка: " : "Таблица слов: ") + r.error);
             await Task.Delay(800, ct);
         }
         for (int i = 0; i < htmlParts.Count; i++)
@@ -163,19 +167,46 @@ public static class TgBot
         return r.ok ? new(true, "Викторина опубликована") : new(false, r.error);
     }
 
-    /// <summary>Обложка — отдельным сообщением-картинкой (sendPhoto, multipart) перед текстом поста.</summary>
-    static async Task<(bool ok, string error)> PhotoAsync(Config c, byte[] png, CancellationToken ct)
+    /// <summary>Сколько картинок Telegram принимает в один альбом.</summary>
+    public const int AlbumMax = 10;
+
+    /// <summary>Только картинки — таблица слов отдельно от поста (кнопка «В канал» у таблицы).</summary>
+    public static async Task<Result> SendPhotosAsync(Config c, IReadOnlyList<byte[]> pngs, CancellationToken ct = default)
+    {
+        var r = await PhotosAsync(c, pngs.Take(AlbumMax).ToList(), ct);
+        return r.ok ? new(true, "Опубликовано") : new(false, r.error);
+    }
+
+    /// <summary>Картинки отдельным сообщением перед текстом поста: одна — sendPhoto, несколько — альбомом sendMediaGroup (multipart).</summary>
+    static async Task<(bool ok, string error)> PhotosAsync(Config c, IReadOnlyList<byte[]> pngs, CancellationToken ct)
     {
         ProgressStore.EnsureNetworkAllowed();
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(c.Chat), "chat_id");
         form.Add(new StringContent(c.Silent ? "true" : "false"), "disable_notification");
-        var img = new ByteArrayContent(png);
-        img.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-        form.Add(img, "photo", "cover.png");
+        if (pngs.Count == 1)
+            form.Add(Png(pngs[0]), "photo", "cover.png");
+        else
+        {
+            using var ms = new MemoryStream();
+            using (var w = new Utf8JsonWriter(ms))
+            {
+                w.WriteStartArray();
+                for (int i = 0; i < pngs.Count; i++) { w.WriteStartObject(); w.WriteString("type", "photo"); w.WriteString("media", $"attach://p{i}"); w.WriteEndObject(); }
+                w.WriteEndArray();
+            }
+            form.Add(new StringContent(Encoding.UTF8.GetString(ms.ToArray())), "media");
+            for (int i = 0; i < pngs.Count; i++) form.Add(Png(pngs[i]), $"p{i}", $"p{i}.png");
+        }
+        static ByteArrayContent Png(byte[] b)
+        {
+            var img = new ByteArrayContent(b);
+            img.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            return img;
+        }
         try
         {
-            using var resp = await Http.PostAsync($"{ApiBase}/bot{c.Token.Trim()}/sendPhoto", form, ct);
+            using var resp = await Http.PostAsync($"{ApiBase}/bot{c.Token.Trim()}/{(pngs.Count == 1 ? "sendPhoto" : "sendMediaGroup")}", form, ct);
             var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
             try
             {

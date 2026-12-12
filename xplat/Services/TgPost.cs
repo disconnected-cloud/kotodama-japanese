@@ -17,6 +17,7 @@ public sealed class TgPostOptions
     public bool Romaji { get; set; } = true;
     public bool Tags { get; set; } = true;
     public bool Cover { get; set; } = true;               // бот публикует обложку юнита перед текстом
+    public bool WordsTable { get; set; } = true;          // и таблицу новых слов картинкой (кандзи · кана · латиница · перевод)
     public int MaxItems { get; set; } = 8;                 // слов, фраз, реплик, кандзи в разделе
     public string Format { get; set; } = "tg";             // tg — разметка Telegram, html — для ботов, text — без разметки
     public string ExtraTags { get; set; } = "#японский #kotodama";
@@ -78,6 +79,8 @@ public static class TgPost
                         .Concat(w.HasKanji ? new[] { P($"（{w.Kana}）") } : Array.Empty<Span>())
                         .Concat(o.Romaji ? new[] { P(" "), I(w.Romaji) } : Array.Empty<Span>())
                         .Append(P(" — " + w.Ru)).ToArray())).ToList();
+                    var all = Db.Words.Count(w => w.Topic == s.Topic);
+                    if (o.WordsTable && all > ws.Count) l.Add(Line.Of(I($"…и ещё {all - ws.Count} — все слова в таблице на картинке")));
                     secs.Add(new("🗂", "Слова: " + s.Topic, l));
                     break;
                 }

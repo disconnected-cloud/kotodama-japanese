@@ -400,6 +400,16 @@ public partial class MainView
             case "unit": Push(new UnitPage(Db.Course[0])); break;
             case "tgpost": Push(new TgPostPage(Db.Course[12])); break;
             case "tgpost1": Push(new TgPostPage(Db.Course[0])); break;
+            case "tgpostw": Push(new TgPostPage(Db.Course[7])); break;
+            case "tgpostbot": // бот «настроен» только в памяти — для снимков кнопок публикации
+                typeof(TgBot).GetField("_cfg", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, new TgBot.Config("123456:demo", "@my_channel", false));
+                typeof(TgBot).GetField("_loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, true);
+                Push(new TgPostPage(Db.Course[7])); break;
+            case "tgwordspng": // KOTODAMA_OUT=папка — таблицы слов всех юнитов в PNG
+                foreach (var cu in Db.Course)
+                    foreach (var (png, i) in TgWords.Pngs(cu).Select((p, i) => (p, i)))
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(Environment.GetEnvironmentVariable("KOTODAMA_OUT") ?? ".", $"words-{cu.Num:00}-{i + 1}.png"), png);
+                break;
             case "pathroot": NavigateRoot("path"); break;
             case "rubrics": Push(new TgRubricsPage()); break;
             case "rubricsquiz": { var rp = new TgRubricsPage(); typeof(TgRubricsPage).GetField("_kind", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(rp, "quiz"); Push(rp); break; }

@@ -42,6 +42,7 @@ public sealed class TgPostPage : UserControl, IPage
         right.Children.Add(BotCard());
         right.Children.Add(PublishedRow());
         right.Children.Add(CoverCard());
+        if (TgWords.Of(u).Count > 0) right.Children.Add(WordsCard());
         right.Children.Add(_preview);
         if (Shell.Compact)
         {
@@ -189,7 +190,9 @@ public sealed class TgPostPage : UserControl, IPage
         {
             byte[]? cover = null;
             if (O.Cover) try { cover = TgCover.Png(_u); } catch (Exception e) { CrashReport.Warn("Обложка поста", e); }
-            var r = await TgBot.SendAsync(c, parts, default, cover);
+            List<byte[]>? table = null;
+            if (O.WordsTable) try { table = TgWords.Pngs(_u); } catch (Exception e) { CrashReport.Warn("Таблица слов", e); }
+            var r = await TgBot.SendAsync(c, parts, default, cover, table);
             if (!r.Ok) { Shell.Toast("Не опубликовано: " + r.Message, "!"); return; }
             ProgressStore.P.TgPublished.Add(_u.Id);
             ProgressStore.Notify();
@@ -219,6 +222,107 @@ public sealed class TgPostPage : UserControl, IPage
         if (TgBot.Configured)
             sp.Children.Add(U.Switch("Публиковать с обложкой", O.Cover, v => { O.Cover = v; ProgressStore.Notify(); }, "Бот отправит картинку перед текстом поста"));
         return U.Card(sp, new Thickness(18, 14, 18, 12)).M(0, 0, 0, 14);
+    }
+
+    // ─────────── Таблица новых слов ───────────
+
+    /// <summary>Новые слова юнита картинкой: кандзи, кана, латиница, перевод — скопировать, сохранить или сразу в канал.</summary>
+    Control WordsCard()
+    {
+        var pages = TgWords.Pages(_u);
+        int n = pages.Sum(p => p.Count);
+        var sp = new StackPanel();
+        var head = U.Cols("*", "auto");
+        head.Children.Add(U.Stack(U.T("Таблица новых слов", "H3", 14.5),
+            U.T($"{n} {MainView.Plural(n, "слово", "слова", "слов")} юнита: кандзи, кана, латиница, перевод{(pages.Count > 1 ? $" — {pages.Count} {MainView.Plural(pages.Count, "картинка", "картинки", "картинок")}, до {TgWords.PerImage} строк на каждой" : "")}", "Muted", 12.5)
+                .Also(t => t.TextWrapping = TextWrapping.Wrap)).CenterV());
+        var btns = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        if (!OperatingSystem.IsAndroid())
+            btns.Children.Add(U.Btn("Скопировать картинку", CopyTable, "", "").Tip("Вставь в Telegram (Ctrl+V) — отправится фото").M(0, 0, 6, 6));
+        btns.Children.Add(U.Btn("Сохранить PNG", SaveTable, "", "").M(0, 0, 6, 6));
+        if (TgBot.Configured)
+            btns.Children.Add(U.Btn("В канал", SendTable, "Primary", "").Tip("Опубликовать только таблицу, без текста поста").M(0, 0, 0, 6));
+        head.Children.Add(btns.CenterV().M(10, 0, 0, 0).Col(1));
+        sp.Children.Add(head);
+        try
+        {
+            var imgs = new WrapPanel { Margin = new Thickness(0, 12, 0, 4) };
+            foreach (var png in TgWords.Pngs(_u))
+            {
+                using var ms = new System.IO.MemoryStream(png);
+                var img = new Image { Source = new Avalonia.Media.Imaging.Bitmap(ms), Stretch = Stretch.Uniform, MaxWidth = pages.Count > 1 ? 300 : 620 };
+                imgs.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = img, Margin = new Thickness(0, 0, 10, 10), VerticalAlignment = VerticalAlignment.Top });
+            }
+            sp.Children.Add(imgs);
+        }
+        catch (Exception e) { CrashReport.Warn("Таблица слов", e); }
+        if (TgBot.Configured)
+            sp.Children.Add(U.Switch("Публиковать с таблицей слов", O.WordsTable, v => { O.WordsTable = v; ProgressStore.Notify(); }, "Бот приложит картинки к посту — вместе с обложкой, одним альбомом"));
+        return U.Card(sp, new Thickness(18, 14, 18, 12)).M(0, 0, 0, 14);
+    }
+
+    /// <summary>Картинки таблицы во временную папку и в буфер обмена как файлы — Telegram на компьютере вставит их фото.</summary>
+    async void CopyTable()
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.Clipboard is not { } clip) { Shell.Toast("Буфер обмена недоступен", "!"); return; }
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Kotodama");
+            System.IO.Directory.CreateDirectory(dir);
+            var files = new List<Avalonia.Platform.Storage.IStorageItem>();
+            var pngs = TgWords.Pngs(_u);
+            for (int i = 0; i < pngs.Count; i++)
+            {
+                var path = System.IO.Path.Combine(dir, $"Юнит {_u.Num:00} — слова{(pngs.Count > 1 ? $" {i + 1}" : "")}.png");
+                await System.IO.File.WriteAllBytesAsync(path, pngs[i]);
+                if (await top.StorageProvider.TryGetFileFromPathAsync(new Uri(path)) is { } f) files.Add(f);
+            }
+            var data = new Avalonia.Input.DataObject();
+            data.Set(Avalonia.Input.DataFormats.Files, files);
+            await clip.SetDataObjectAsync(data);
+            Shell.Toast(pngs.Count > 1 ? $"Картинок скопировано: {pngs.Count} — вставь в Telegram" : "Таблица скопирована — вставь в Telegram", "送");
+        }
+        catch (Exception e) { CrashReport.Warn("Копирование таблицы", e); Shell.Toast("Не удалось скопировать: " + e.Message, "!"); }
+    }
+
+    async void SaveTable()
+    {
+        var sp = TopLevel.GetTopLevel(Shell.Main)?.StorageProvider;
+        if (sp == null) return;
+        var pngs = TgWords.Pngs(_u);
+        var file = await sp.SaveFilePickerAsync(new()
+        {
+            SuggestedFileName = $"{_u.Num:00} {TgPostExport.Safe(_u.Title)} — слова.png", DefaultExtension = "png",
+            FileTypeChoices = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Картинка PNG") { Patterns = new[] { "*.png" } } },
+        });
+        if (file == null) return;
+        try
+        {
+            // несколько картинок — рядом с выбранной, с номером: «… — слова 2.png»
+            for (int i = 0; i < pngs.Count; i++)
+            {
+                if (i == 0) { await using var dst = await file.OpenWriteAsync(); await dst.WriteAsync(pngs[0]); continue; }
+                if (Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(file) is { } p0)
+                    await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(p0)!, System.IO.Path.GetFileNameWithoutExtension(p0) + $" {i + 1}.png"), pngs[i]);
+            }
+            Shell.Toast(pngs.Count > 1 ? $"Сохранено картинок: {pngs.Count}" : "Таблица сохранена", "送");
+        }
+        catch (Exception e) { CrashReport.Warn("Сохранение таблицы", e); Shell.Toast("Не удалось сохранить: " + e.Message, "!"); }
+    }
+
+    async void SendTable()
+    {
+        if (TgBot.Current is not { } c) return;
+        if (!await Shell.Confirm($"Опубликовать таблицу слов юнита {_u.Num} в {c.Chat}?", "Опубликовать")) return;
+        Shell.Toast("Публикую…", "送");
+        try
+        {
+            var r = await TgBot.SendPhotosAsync(c, TgWords.Pngs(_u));
+            Shell.Toast(r.Ok ? $"Таблица опубликована в {c.Chat}" : "Не опубликовано: " + r.Message, r.Ok ? "送" : "!");
+        }
+        catch (InvalidOperationException e) { Shell.Toast("Нельзя: " + e.Message, "!"); }
+        catch (Exception e) { CrashReport.Warn("Публикация таблицы", e); Shell.Toast("Не опубликовано: " + e.Message, "!"); }
     }
 
     async void SaveCover()

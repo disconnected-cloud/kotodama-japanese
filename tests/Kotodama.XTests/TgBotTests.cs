@@ -89,7 +89,7 @@ public class TgBotTests
                     // sendPhoto приходит формой multipart, остальное — JSON
                     var body = ctx.Request.ContentType?.StartsWith("application/json") == true ? JsonDocument.Parse(raw).RootElement.Clone() : default;
                     lock (Calls) Calls.Add((method, body));
-                    if (method == "sendPhoto") LastForm = raw;
+                    if (method is "sendPhoto" or "sendMediaGroup") LastForm = raw;
                 }
                 var (code, json) = Reply(method);
                 ctx.Response.StatusCode = code;
@@ -134,6 +134,28 @@ public class TgBotTests
         Assert.Equal(new[] { "sendPhoto", "sendMessage" }, api.Calls.Select(c => c.method));
         Assert.Contains("@my_channel", api.LastForm);
         Assert.Contains("cover.png", api.LastForm);
+    }
+
+    [Fact]
+    public async Task CoverAndWordsTableGoAsOneAlbum()
+    {
+        using var api = new FakeApi();
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+        var r = await WithApi(api, () => TgBot.SendAsync(new TgBot.Config(Token, "@my_channel", false), new[] { "текст" }, default, png, new[] { png, png }));
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal(new[] { "sendMediaGroup", "sendMessage" }, api.Calls.Select(c => c.method));
+        Assert.Contains("attach://p0", api.LastForm);
+        Assert.Contains("attach://p2", api.LastForm);
+    }
+
+    [Fact]
+    public async Task WordsTableAloneIsPublishedWithoutText()
+    {
+        using var api = new FakeApi();
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+        var r = await WithApi(api, () => TgBot.SendPhotosAsync(new TgBot.Config(Token, "@my_channel", false), new[] { png }));
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal(new[] { "sendPhoto" }, api.Calls.Select(c => c.method));
     }
 
     [Fact]

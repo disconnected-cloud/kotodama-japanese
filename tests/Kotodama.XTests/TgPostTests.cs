@@ -151,4 +151,42 @@ public class TgPostTests
         Assert.NotNull(broken.TgPost);
         Assert.NotNull(broken.TgPublished);
     }
+
+    [Fact]
+    public void WordsTableCoversEveryNewWordOfUnit()
+    {
+        foreach (var u in Db.Course)
+        {
+            var words = TgWords.Of(u);
+            var topics = u.Steps.Where(s => s.T == "words").Select(s => s.Topic).ToHashSet();
+            Assert.Equal(topics.Count > 0, words.Count > 0);
+            var pages = TgWords.Pages(u);
+            Assert.All(pages, p => Assert.InRange(p.Count, 1, TgWords.PerImage));
+            Assert.True(pages.Count <= 10, $"юнит {u.Num}: {pages.Count} картинок — больше альбома");
+            if (words.Count <= TgWords.PerImage * 10) Assert.Equal(words.Count, pages.Sum(p => p.Count));
+            // страницы поровну: соседние отличаются не больше чем на строку
+            if (pages.Count > 1) Assert.True(pages.Max(p => p.Count) - pages.Min(p => p.Count) <= 1, $"юнит {u.Num}: страницы неровные");
+        }
+    }
+
+    [Theory]
+    [InlineData("сумка, портфель", "сумка, портфель")]
+    [InlineData("я; мой", "я")]
+    [InlineData("постоянно, всегда (～に)", "постоянно, всегда")]
+    [InlineData("(разг.) очень", "очень")]
+    public void WordsTableShortTranslation(string ru, string expected) => Assert.Equal(expected, TgWords.Short(ru));
+
+    [Fact]
+    public void WordsTableUsesCorrectedDictionary()
+    {
+        // ошибки старого автоматического словаря: значение другого слова, чужое чтение
+        var w = Db.Words.ToDictionary(x => x.Jp + "|" + x.Kana, x => x);
+        Assert.DoesNotContain("служить", w["詰める|つめる"].Ru);
+        Assert.True(w.ContainsKey("着く|つく"));
+        Assert.False(w.ContainsKey("着く|はく"));
+        Assert.Contains("солнце", w["太陽|たいよう"].Ru);
+        Assert.Contains("太陽", w["太陽|たいよう"].ExJp);
+        Assert.Contains("議長", w["議長|ぎちょう"].ExJp);
+        Assert.Contains("勤め", w["勤める|つとめる"].ExJp);
+    }
 }

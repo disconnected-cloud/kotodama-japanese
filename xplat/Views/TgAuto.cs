@@ -32,7 +32,9 @@ public static class TgAuto
             var parts = TgPost.Split(TgPost.Build(u, o), u.Title).Select(m => TgPost.Render(m, "html")).ToList();
             byte[]? cover = null;
             if (o.Cover) try { cover = TgCover.Png(u); } catch (Exception e) { CrashReport.Warn("Обложка поста", e); }
-            var r = await TgBot.SendAsync(c, parts, default, cover);
+            List<byte[]>? table = null;
+            if (o.WordsTable) try { table = TgWords.Pngs(u); } catch (Exception e) { CrashReport.Warn("Таблица слов", e); }
+            var r = await TgBot.SendAsync(c, parts, default, cover, table);
             if (r.Ok)
             {
                 ProgressStore.P.TgPublished.Add(u.Id);
